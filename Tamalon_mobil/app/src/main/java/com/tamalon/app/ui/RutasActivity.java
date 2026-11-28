@@ -424,7 +424,7 @@ public class RutasActivity extends AppCompatActivity {
             PuntoRuta pt = puntosEnEdicion.get(i);
             waypoints.add(new WaypointDto(i + 1, pt.lat, pt.lng));
         }
-        CrearRutaRequest req = new CrearRutaRequest(usuarioId, "Activa", diaSeleccionado, nombre, horario, waypoints);
+        CrearRutaRequest req = new CrearRutaRequest(nombre, diaSeleccionado, "08:00", "18:00", "Activa", waypoints);
 
         if (rutaEnEdicion != null) {
             if (rutaEnEdicion.remoteId > 0) {

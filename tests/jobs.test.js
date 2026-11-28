@@ -25,20 +25,33 @@ test('constantes de jobs usan vigencia y retenciones del contrato v2', () => {
 });
 
 test('cerrar jornadas usa el último latido y el límite de 10 minutos', async () => {
-  let sqlCapturado = '';
-  let parametros = [];
+  const consultas = [];
   queryHandler = async (sql, params = []) => {
-    sqlCapturado = sql;
-    parametros = params;
+    consultas.push({ sql, params });
+    if (sql.includes('SELECT j.id_jornada')) {
+      return [[{
+        id_jornada: 21,
+        inicio: new Date(Date.now() - 20 * 60 * 1000),
+        ultimo_latido: new Date(Date.now() - 11 * 60 * 1000),
+      }]];
+    }
+    if (sql.includes('SELECT latitud, longitud FROM ubicacion_historial')) {
+      return [[{ latitud: 0, longitud: 0 }, { latitud: 0, longitud: 0.01 }]];
+    }
     return [{ affectedRows: 2 }];
   };
 
   await jobs.cerrarJornadasSinPuntos();
 
-  assert.match(sqlCapturado, /LEFT JOIN ubicacion_actual ua/);
-  assert.match(sqlCapturado, /SET j\.fin = COALESCE\(ua\.actualizado, j\.inicio\)/);
-  assert.equal(parametros[0] instanceof Date, true);
-  assert.ok(Date.now() - parametros[0].getTime() >= 10 * 60 * 1000 - 1000);
+  const seleccion = consultas.find(({ sql }) => sql.includes('SELECT j.id_jornada'));
+  const actualizacion = consultas.find(({ sql }) => sql.startsWith('UPDATE jornada'));
+  assert.match(seleccion.sql, /LEFT JOIN ubicacion_actual ua/);
+  assert.match(seleccion.sql, /COALESCE\(ua\.actualizado, j\.inicio\) < \?/);
+  assert.equal(seleccion.params[0] instanceof Date, true);
+  assert.ok(Date.now() - seleccion.params[0].getTime() >= 10 * 60 * 1000 - 1000);
+  assert.equal(actualizacion.params[0] instanceof Date, true);
+  assert.equal(actualizacion.params[1], 1.11);
+  assert.equal(actualizacion.params[2], 21);
 });
 
 test('limpieza elimina puntos y eventos según sus retenciones', async () => {

@@ -1,9 +1,11 @@
 const { pool } = require('../config/db');
 const { ErrorHttp, ErrorValidacion, asyncHandler } = require('../utils/errores');
+const { OFFSET_ZHN } = require('../config/constantes');
 
 const HORA = 3600000;
 const DIA = 86400000;
 const TIERRA_KM = 6371;
+const OFFSET_MS = 6 * HORA;
 
 function parsearRango(query) {
   const { desde, hasta } = query;
@@ -11,14 +13,20 @@ function parsearRango(query) {
   if (!formato.test(desde || '') || !formato.test(hasta || '')) {
     throw new ErrorValidacion(['Indica desde y hasta con formato YYYY-MM-DD']);
   }
-  const inicio = new Date(`${desde}T00:00:00.000Z`);
-  const fin = new Date(`${hasta}T23:59:59.999Z`);
+  const diaInicio = new Date(`${desde}T00:00:00.000Z`);
+  const diaFin = new Date(`${hasta}T00:00:00.000Z`);
+  const inicio = new Date(`${desde}T00:00:00.000${OFFSET_ZHN}`);
+  const fin = new Date(`${hasta}T23:59:59.999${OFFSET_ZHN}`);
   if (Number.isNaN(inicio.getTime()) || Number.isNaN(fin.getTime()) ||
-      inicio.toISOString().slice(0, 10) !== desde || fin.toISOString().slice(0, 10) !== hasta ||
-      inicio > fin || fin - inicio > 366 * DIA) {
-    throw new ErrorValidacion(['El rango de fechas no es válido (máximo 366 días)']);
+      diaInicio.toISOString().slice(0, 10) !== desde || diaFin.toISOString().slice(0, 10) !== hasta ||
+      inicio > fin || fin - inicio > 90 * DIA) {
+    throw new ErrorValidacion(['El rango de fechas no es válido (máximo 90 días)']);
   }
   return { desde, hasta, inicio, fin };
+}
+
+function fechaLocal(fecha) {
+  return new Date(fecha.getTime() - OFFSET_MS).toISOString().slice(0, 10);
 }
 
 function kmEntre(a, b) {
@@ -64,10 +72,11 @@ const obtenerEstadisticasVendedor = asyncHandler(async (req, res) => {
   );
 
   const dias = [];
-  for (let t = rango.inicio.getTime(); t <= rango.fin.getTime(); t += DIA) {
+  for (let t = Date.parse(`${rango.desde}T00:00:00.000Z`);
+    t <= Date.parse(`${rango.hasta}T00:00:00.000Z`); t += DIA) {
     const fecha = new Date(t).toISOString().slice(0, 10);
-    const inicioDia = Math.max(t, rango.inicio.getTime());
-    const finDia = Math.min(t + DIA, rango.fin.getTime() + 1);
+    const inicioDia = Math.max(t + OFFSET_MS, rango.inicio.getTime());
+    const finDia = Math.min(t + DIA + OFFSET_MS, rango.fin.getTime() + 1);
     let segundos = 0;
     for (const jornada of jornadas) {
       const inicio = new Date(jornada.inicio).getTime();
@@ -84,7 +93,7 @@ const obtenerEstadisticasVendedor = asyncHandler(async (req, res) => {
   }
   for (const lista of puntosPorJornada.values()) {
     for (let i = 1; i < lista.length; i += 1) {
-      const fecha = new Date(lista[i].registrado).toISOString().slice(0, 10);
+      const fecha = fechaLocal(new Date(lista[i].registrado));
       const indice = indiceDia.get(fecha);
       if (indice !== undefined) dias[indice].km += kmEntre(lista[i - 1], lista[i]);
     }
@@ -114,8 +123,9 @@ const obtenerEstadisticasVendedor = asyncHandler(async (req, res) => {
   const porDiaSemana = Array(7).fill(0);
   for (const visita of visitas) {
     const fecha = new Date(visita.fecha);
-    porHora[fecha.getUTCHours()] += 1;
-    porDiaSemana[(fecha.getUTCDay() + 6) % 7] += 1;
+    const fechaNegocio = new Date(fecha.getTime() - OFFSET_MS);
+    porHora[fechaNegocio.getUTCHours()] += 1;
+    porDiaSemana[(fechaNegocio.getUTCDay() + 6) % 7] += 1;
   }
   const [[favoritos]] = await pool.query(
     'SELECT COUNT(*) AS total FROM favorito WHERE id_vendedor = ?',

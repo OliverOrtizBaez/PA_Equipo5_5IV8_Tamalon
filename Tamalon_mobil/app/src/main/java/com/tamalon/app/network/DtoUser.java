@@ -6,6 +6,12 @@ public class DtoUser {
     @SerializedName("id_usuario")
     public int idUsuario;
 
+    @SerializedName("nombre")
+    public String nombre;
+
+    @SerializedName("apellidos")
+    public String apellidos;
+
     @SerializedName("nombre_completo")
     public String nombreCompleto;
 
@@ -35,4 +41,7 @@ public class DtoUser {
 
     @SerializedName("id_tipo_vendedor")
     public int idTipoVendedor;
+
+    @SerializedName("notif_favoritos")
+    public boolean notifFavoritos;
 }

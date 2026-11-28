@@ -29,7 +29,9 @@
         </LinearLayout>
 
         <TextView style="@style/Tamalon.Caption" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:text="NOMBRE" />
-        <EditText android:id="@+id/personal_name" android:layout_width="match_parent" android:layout_height="48dp" android:layout_marginTop="5dp" android:background="@drawable/bg_input" android:paddingHorizontal="14dp" android:text="" android:textColor="@color/tamalon_ink" android:textSize="11sp" />
+        <EditText android:id="@+id/personal_nombre" android:layout_width="match_parent" android:layout_height="48dp" android:layout_marginTop="5dp" android:background="@drawable/bg_input" android:paddingHorizontal="14dp" android:text="" android:textColor="@color/tamalon_ink" android:textSize="11sp" />
+        <TextView style="@style/Tamalon.Caption" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:text="APELLIDOS" />
+        <EditText android:id="@+id/personal_apellidos" android:layout_width="match_parent" android:layout_height="48dp" android:layout_marginTop="5dp" android:background="@drawable/bg_input" android:paddingHorizontal="14dp" android:text="" android:textColor="@color/tamalon_ink" android:textSize="11sp" />
         <TextView style="@style/Tamalon.Caption" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:text="CORREO" />
         <EditText android:id="@+id/personal_email" android:layout_width="match_parent" android:layout_height="48dp" android:layout_marginTop="5dp" android:background="@drawable/bg_input" android:inputType="textEmailAddress" android:paddingHorizontal="14dp" android:text="" android:textColor="@color/tamalon_ink" android:textSize="11sp" />
         <TextView style="@style/Tamalon.Caption" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:text="TELÉFONO" />

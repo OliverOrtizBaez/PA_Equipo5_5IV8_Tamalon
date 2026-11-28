@@ -77,9 +77,7 @@ const crearCatalogo = asyncHandler(async (req, res) => {
       "SELECT COUNT(*) AS total FROM catalogo WHERE id_vendedor = ? AND visible = 1",
       [req.usuario.id]
     );
-    const limite = vendedor.es_premium
-      ? C.LIMITE_CATALOGOS_PREMIUM
-      : 1;
+    const limite = C.LIMITE_CATALOGOS;
     if (total >= limite) throw new ErrorHttp(409, `Tu plan permite hasta ${limite} catálogo(s) visible(s)`);
 
     const [insertado] = await conn.query(
@@ -120,7 +118,7 @@ const actualizarCatalogo = asyncHandler(async (req, res) => {
         "SELECT COUNT(*) AS total FROM catalogo WHERE id_vendedor = ? AND visible = 1",
         [req.usuario.id]
       );
-      const limite = vendedor.es_premium ? C.LIMITE_CATALOGOS_PREMIUM : 1;
+      const limite = C.LIMITE_CATALOGOS;
       if (total >= limite) throw new ErrorHttp(409, `Tu plan permite hasta ${limite} catálogo(s) visible(s)`);
     }
 

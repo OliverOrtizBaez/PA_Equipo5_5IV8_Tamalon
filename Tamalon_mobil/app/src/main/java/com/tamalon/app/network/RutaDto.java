@@ -10,17 +10,23 @@ public class RutaDto {
     @SerializedName("id_vendedor")
     public int idVendedor;
 
-    @SerializedName("estado")
-    public String estado;
+    @SerializedName("nombre")
+    public String nombre;
 
     @SerializedName("dia_semana")
     public String diaSemana;
 
-    @SerializedName("nombre")
-    public String nombre;
+    @SerializedName("hora_inicio")
+    public String horaInicio;
+
+    @SerializedName("hora_fin")
+    public String horaFin;
 
     @SerializedName("horario")
     public String horario;
+
+    @SerializedName("estado")
+    public String estado;
 
     @SerializedName("waypoints")
     public List<WaypointDto> waypoints;

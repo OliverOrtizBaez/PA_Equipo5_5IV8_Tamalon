@@ -14,6 +14,7 @@ router.get('/ingresos', admin.consultarIngresos);                         // RF1
 router.get('/ingresos/exportar', admin.exportarIngresos);                 // RF19a / RF19b
 router.get('/usuarios', admin.buscarUsuarios);                            // RF21
 router.put('/usuarios/:id/premium', admin.cambiarPremium);
+router.put('/usuarios/:id/plan', admin.cambiarPlan);
 router.get('/estadisticas', estadisticas.consultarEstadisticas);
 router.put('/usuarios/:id/suspender', admin.suspenderIndefinidamente);    // RF22.1
 router.put('/usuarios/:id/suspender-temporal', admin.suspenderTemporalmente); // RF22.2a

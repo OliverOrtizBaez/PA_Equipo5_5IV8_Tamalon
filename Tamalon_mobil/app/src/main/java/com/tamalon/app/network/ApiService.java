@@ -39,6 +39,9 @@ public interface ApiService {
     @POST("api/ubicacion/jornada/iniciar")
     Call<Void> iniciarJornada();
 
+    @POST("api/ubicacion/jornada/iniciar")
+    Call<Void> iniciarJornada(@Body IniciarJornadaRequest request);
+
     @POST("api/ubicacion/jornada/finalizar")
     Call<JornadaResumenResponse> finalizarJornada();
 
@@ -140,6 +143,16 @@ public interface ApiService {
 
     @PUT("api/usuarios/perfil")
     Call<DtoUser> actualizarPerfil(@Body ActualizarPerfilRequest request);
+
+    @PUT("api/usuarios/preferencias")
+    Call<Void> actualizarPreferencias(@Body PreferenciasRequest request);
+
+    // Dispositivos
+    @POST("api/dispositivos")
+    Call<Void> registrarDispositivo(@Body DispositivoRequest request);
+
+    @DELETE("api/dispositivos/{token}")
+    Call<Void> eliminarDispositivo(@Path("token") String tokenPush);
 
     // Suscripciones / Premium
     @GET("api/suscripciones/mia")

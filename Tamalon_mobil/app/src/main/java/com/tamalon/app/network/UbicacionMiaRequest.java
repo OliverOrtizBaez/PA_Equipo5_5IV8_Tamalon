@@ -12,6 +12,12 @@ public class UbicacionMiaRequest {
     @SerializedName("precision_m")
     public Float precisionM;
 
+    @SerializedName("velocidad_ms")
+    public Float velocidadMs;
+
+    @SerializedName("momento_utc")
+    public String momentoUtc;
+
     public UbicacionMiaRequest(double latitud, double longitud) {
         this.latitud = latitud;
         this.longitud = longitud;
@@ -21,5 +27,13 @@ public class UbicacionMiaRequest {
         this.latitud = latitud;
         this.longitud = longitud;
         this.precisionM = precisionM;
+    }
+
+    public UbicacionMiaRequest(double latitud, double longitud, Float precisionM, Float velocidadMs, String momentoUtc) {
+        this.latitud = latitud;
+        this.longitud = longitud;
+        this.precisionM = precisionM;
+        this.velocidadMs = velocidadMs;
+        this.momentoUtc = momentoUtc;
     }
 }

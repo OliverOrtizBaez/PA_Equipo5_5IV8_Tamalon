@@ -22,6 +22,7 @@ import com.tamalon.app.payment.PagoService;
 import com.tamalon.app.payment.PagoServiceFactory;
 import com.tamalon.app.repository.UsuarioRepository;
 import com.tamalon.app.service.AutenticacionService;
+import java.util.Locale;
 import java.util.concurrent.Executors;
 import retrofit2.Call;
 import retrofit2.Callback;
@@ -59,12 +60,12 @@ public class PagoActivity extends AppCompatActivity {
         btnCancelar = findViewById(R.id.pago_btn_back);
 
         precio = getIntent().getStringExtra("precio");
-        if (precio == null || precio.trim().isEmpty()) precio = "49.00";
+        if (precio == null || precio.trim().isEmpty()) precio = "50.00";
         usuarioId = getIntent().getIntExtra("usuario_id", -1);
 
         tvPlanNombre.setText(getString(R.string.premium_label));
-        tvPrecio.setText("$" + precio + " " + getString(R.string.premium_currency));
-        tvBeneficiosList.setText("• " + getString(R.string.nav_catalogs) + "\n• " + getString(R.string.nav_routes) + "\n• " + getString(R.string.favorites_title));
+        tvPrecio.setText("$" + precio + " MXN — pago único, de por vida");
+        tvBeneficiosList.setText("• Pantalla de estadísticas\n• Hasta 5 rutas semanales\n• Pago único, de por vida");
 
         btnCancelar.setOnClickListener(v -> finish());
         btnPagar.setOnClickListener(v -> iniciarPagoSimulado("aprobado"));
@@ -86,8 +87,23 @@ public class PagoActivity extends AppCompatActivity {
 
                 if (response.isSuccessful() && response.body() != null) {
                     MiPlanResponse miPlan = response.body();
-                    Boolean habilitado = miPlan.pagoSimuladoHabilitado;
+                    if (miPlan.precio > 0) {
+                        precio = String.format(Locale.US, "%.2f", miPlan.precio);
+                        tvPrecio.setText("$" + precio + " MXN — pago único, de por vida");
+                    }
 
+                    boolean esPremium = miPlan.esPremium || "Premium".equalsIgnoreCase(miPlan.plan) || "premium".equalsIgnoreCase(miPlan.plan);
+                    if (esPremium) {
+                        btnPagar.setEnabled(false);
+                        btnPagar.setText("Premium activo");
+                        btnRechazar.setVisibility(View.GONE);
+                        if (tvAvisoSimulado != null) tvAvisoSimulado.setVisibility(View.GONE);
+                        tvEstado.setVisibility(View.VISIBLE);
+                        tvEstado.setText("Tu cuenta ya cuenta con la suscripción Premium vitalicia.");
+                        return;
+                    }
+
+                    Boolean habilitado = miPlan.pagoSimuladoHabilitado;
                     if (Boolean.FALSE.equals(habilitado)) {
                         btnPagar.setVisibility(View.GONE);
                         btnRechazar.setVisibility(View.GONE);
@@ -97,24 +113,15 @@ public class PagoActivity extends AppCompatActivity {
                     } else {
                         if (tvAvisoSimulado != null) tvAvisoSimulado.setVisibility(View.VISIBLE);
                         btnPagar.setVisibility(View.VISIBLE);
-
-                        if ("Premium".equalsIgnoreCase(miPlan.plan) || "premium".equalsIgnoreCase(miPlan.plan)) {
-                            btnPagar.setEnabled(false);
-                            btnPagar.setText("Premium activo");
-                            btnRechazar.setVisibility(View.GONE);
-                            tvEstado.setVisibility(View.VISIBLE);
-                            tvEstado.setText("Tu cuenta ya cuenta con la suscripción Premium.");
+                        btnPagar.setEnabled(true);
+                        btnPagar.setText(R.string.btn_probar_premium_simulado);
+                        if (BuildConfig.DEBUG) {
+                            btnRechazar.setVisibility(View.VISIBLE);
+                            btnRechazar.setEnabled(true);
                         } else {
-                            btnPagar.setEnabled(true);
-                            btnPagar.setText(R.string.btn_probar_premium_simulado);
-                            if (BuildConfig.DEBUG) {
-                                btnRechazar.setVisibility(View.VISIBLE);
-                                btnRechazar.setEnabled(true);
-                            } else {
-                                btnRechazar.setVisibility(View.GONE);
-                            }
-                            tvEstado.setVisibility(View.GONE);
+                            btnRechazar.setVisibility(View.GONE);
                         }
+                        tvEstado.setVisibility(View.GONE);
                     }
                 } else if (response.code() == 401) {
                     tvEstado.setVisibility(View.VISIBLE);
@@ -186,7 +193,7 @@ public class PagoActivity extends AppCompatActivity {
             public void onResponse(@NonNull Call<MiPlanResponse> call, @NonNull Response<MiPlanResponse> response) {
                 if (response.isSuccessful() && response.body() != null) {
                     MiPlanResponse planResp = response.body();
-                    tokenStore.updatePlanRolTipo(planResp.plan, planResp.rol, planResp.tipo);
+                    tokenStore.updatePlanRolTipo(planResp.plan, null, planResp.tipo);
                 } else {
                     tokenStore.updatePlanAndRol("premium", null);
                 }

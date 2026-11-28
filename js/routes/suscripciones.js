@@ -6,5 +6,7 @@ router.use(verificarSesion);
 
 router.get('/mia', suscripcion.obtenerSuscripcion);
 router.post('/pagar', suscripcion.procesarPagoPremium);
+router.get('/mi-plan', suscripcion.obtenerSuscripcion);
+router.post('/procesar-pago', suscripcion.procesarPagoPremium);
 
 module.exports = router;

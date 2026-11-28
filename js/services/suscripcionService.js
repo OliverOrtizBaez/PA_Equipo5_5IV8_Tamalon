@@ -34,7 +34,18 @@ async function limitarContenidoVendedor(conn, idVendedor) {
       [conservado, LIMITE_PRODUCTOS_GRATIS]
     );
   }
-  await conn.query('UPDATE ruta SET activa = 0 WHERE id_vendedor = ?', [idVendedor]);
+  const [[conservar]] = await conn.query(
+    'SELECT id_ruta FROM ruta WHERE id_vendedor = ? ORDER BY id_ruta ASC LIMIT 1',
+    [idVendedor]
+  );
+  if (conservar) {
+    await conn.query(
+      'UPDATE ruta SET activa = (id_ruta = ?) WHERE id_vendedor = ?',
+      [conservar.id_ruta, idVendedor]
+    );
+  } else {
+    await conn.query('UPDATE ruta SET activa = 0 WHERE id_vendedor = ?', [idVendedor]);
+  }
 }
 
 async function restaurarContenidoVendedor(conn, idVendedor) {

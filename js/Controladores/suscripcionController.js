@@ -18,11 +18,14 @@ const obtenerSuscripcion = asyncHandler(async (req, res) => {
     premiumDesde = estado.premium_desde;
   }
   res.json({
+    tipo: req.usuario.tipo,
+    plan: req.usuario.tipo === C.TIPOS.VENDEDOR ? (esPremium ? 'Premium' : 'Gratuito') : null,
     es_premium: esPremium,
     premium_desde: premiumDesde,
     precio: C.PRECIO_PREMIUM,
     moneda: 'MXN',
     pago_demo_habilitado: process.env.PAGOS_MODO === 'demo',
+    pagos: [],
   });
 });
 

@@ -48,9 +48,8 @@ async function iniciarSesion({ correo, contrasena, zona_horaria } = {}) {
 
   const [filas] = await pool.query(
     `SELECT u.id_usuario, u.nombre, u.apellidos, u.correo, u.telefono, u.foto_perfil, u.contrasena,
-            u.rol, u.plan, u.es_premium, u.estado_cuenta, u.zona_horaria, u.id_tipo_vendedor,
-            u.notif_favoritos,
-            u.tipo_vendedor, u.icono_vendedor, u.premium_desde,
+            u.rol, u.es_premium, u.estado_cuenta, u.zona_horaria, u.id_tipo_vendedor,
+            u.tipo_vendedor, u.icono_vendedor, u.premium_desde, u.notif_favoritos,
             COALESCE(ca.intentos_fallidos, 0) AS intentos_fallidos, ca.ultimo_intento
        FROM vw_usuario u
        LEFT JOIN control_acceso ca ON ca.id_usuario = u.id_usuario
@@ -159,10 +158,9 @@ async function validarToken(token) {
 
   const [filas] = await pool.query(
     `SELECT s.id_sesion, s.fecha_expiracion,
-            u.id_usuario, u.nombre, u.apellidos, u.correo, u.telefono, u.foto_perfil, u.rol,
-            u.es_premium, u.estado_cuenta, u.fin_suspension, u.zona_horaria, u.id_tipo_vendedor,
-            u.notif_favoritos,
-            u.tipo_vendedor, u.icono_vendedor, u.premium_desde
+            u.id_usuario, u.nombre, u.apellidos, u.correo, u.telefono, u.foto_perfil,
+            u.rol, u.es_premium, u.estado_cuenta, u.fin_suspension, u.zona_horaria,
+            u.id_tipo_vendedor, u.tipo_vendedor, u.icono_vendedor, u.premium_desde
        FROM sesion s JOIN vw_usuario u ON u.id_usuario = s.id_usuario
       WHERE s.token = ? AND s.id_usuario = ? LIMIT 1`,
     [hashToken(claims.jti), claims.idUsuario]

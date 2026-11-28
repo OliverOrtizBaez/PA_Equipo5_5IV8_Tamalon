@@ -22,6 +22,7 @@ import com.tamalon.app.network.ApiClient;
 import com.tamalon.app.network.ApiService;
 import com.tamalon.app.network.CatalogoDto;
 import com.tamalon.app.network.CatalogosResponse;
+import com.tamalon.app.network.EventoRequest;
 import com.tamalon.app.network.ProductoDto;
 import com.tamalon.app.network.ProductosResponse;
 import com.tamalon.app.service.AutenticacionService;
@@ -33,6 +34,8 @@ import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import retrofit2.Call;
+import retrofit2.Callback;
+import retrofit2.Response;
 import retrofit2.Callback;
 import retrofit2.Response;
 
@@ -77,6 +80,12 @@ public class CatalogoPublicoActivity extends AppCompatActivity {
         db = AppDatabase.getInstance(this);
         apiService = ApiClient.getApiService(this);
         vendedorId = getIntent().getIntExtra("vendedor_id", -1);
+        if (vendedorId > 0) {
+            apiService.registrarEvento(new EventoRequest("catalogo", vendedorId)).enqueue(new Callback<Void>() {
+                @Override public void onResponse(@NonNull Call<Void> call, @NonNull Response<Void> response) {}
+                @Override public void onFailure(@NonNull Call<Void> call, @NonNull Throwable t) {}
+            });
+        }
         if (getIntent().getStringExtra("plan_cliente") != null) {
             planCliente = getIntent().getStringExtra("plan_cliente");
         }

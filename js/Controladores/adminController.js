@@ -234,6 +234,15 @@ const cambiarPremium = asyncHandler(async (req, res) => {
   res.json({ id_usuario: idVendedor, es_premium: premium });
 });
 
+const cambiarPlan = asyncHandler(async (req, res) => {
+  const plan = req.body?.plan;
+  if (!['Premium', 'Gratuito'].includes(plan)) {
+    throw new ErrorValidacion(['Dato inválido en Plan: debe ser Premium o Gratuito']);
+  }
+  req.body = { otorgar: plan === 'Premium' };
+  return cambiarPremium(req, res, () => {});
+});
+
 async function buscarCuenta(conn, id, lock = true) {
   const [[cuenta]] = await conn.query(
     `SELECT u.id_usuario, r.nombre AS rol, ec.nombre AS estado_cuenta

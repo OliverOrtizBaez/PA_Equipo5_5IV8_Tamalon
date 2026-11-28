@@ -13,11 +13,17 @@ public class MiPlanResponse {
     @SerializedName("plan")
     public String plan;
 
-    @SerializedName("fecha_corte")
-    public String fechaCorte;
+    @SerializedName("es_premium")
+    public boolean esPremium;
 
-    @SerializedName("renovacion")
-    public Boolean renovacion;
+    @SerializedName("premium_desde")
+    public String premiumDesde;
+
+    @SerializedName("precio")
+    public double precio;
+
+    @SerializedName("moneda")
+    public String moneda;
 
     @SerializedName("pago_simulado_habilitado")
     public Boolean pagoSimuladoHabilitado;

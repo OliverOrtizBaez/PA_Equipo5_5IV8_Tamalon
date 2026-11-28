@@ -181,7 +181,7 @@ public class CatalogoActivity extends AppCompatActivity {
             public void onResponse(@NonNull Call<MiPlanResponse> call, @NonNull Response<MiPlanResponse> response) {
                 if (response.isSuccessful() && response.body() != null && response.body().plan != null) {
                     plan = response.body().plan;
-                    new TokenStore(CatalogoActivity.this).updatePlanRolTipo(plan, response.body().rol, response.body().tipo);
+                    new TokenStore(CatalogoActivity.this).updatePlanRolTipo(plan, null, response.body().tipo);
                     BottomNavigation.configurar(CatalogoActivity.this, findViewById(android.R.id.content), usuarioId, rol, plan);
                     actualizarEstadoLimite();
                 }

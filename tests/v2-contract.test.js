@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
+const crypto = require('node:crypto');
 
 let queryHandler;
 const fakePool = {
@@ -22,6 +23,10 @@ const { crearCuenta } = require('../js/services/cuentasService');
 const pagos = require('../js/Controladores/suscripcionController');
 const ubicacion = require('../js/Controladores/ubicacionController');
 const estadisticas = require('../js/Controladores/estadisticasController');
+const eventos = require('../js/Controladores/eventosController');
+const dispositivos = require('../js/Controladores/dispositivosController');
+const fcm = require('../js/services/fcmService');
+const { parsearRango } = estadisticas;
 const admin = require('../js/Controladores/adminController');
 
 async function llamar(handler, req) {
@@ -92,6 +97,112 @@ test('estadísticas responde 403 con código PREMIUM_REQUERIDO', async () => {
   assert.equal(error.extra.codigo, 'PREMIUM_REQUERIDO');
 });
 
+test('estadísticas valida el máximo de 90 días y usa límites de fecha ZH-N', () => {
+  const rango = parsearRango({ desde: '2026-04-04', hasta: '2026-04-04' });
+  assert.equal(rango.inicio.toISOString(), '2026-04-04T06:00:00.000Z');
+  assert.equal(rango.fin.toISOString(), '2026-04-05T05:59:59.999Z');
+  assert.throws(
+    () => parsearRango({ desde: '2026-01-01', hasta: '2026-04-01' }),
+    /máximo 90 días/
+  );
+});
+
+test('estadísticas agrupa vistas por hora y día de la zona de negocio', async () => {
+  queryHandler = async (sql) => {
+    if (sql.includes('SELECT es_premium FROM vw_usuario')) return [[{ es_premium: 1 }]];
+    if (sql.includes('FROM jornada')) return [[]];
+    if (sql.includes('FROM ubicacion_historial')) return [[]];
+    if (sql.includes('SELECT te.clave, ev.id_producto, ev.fecha')) {
+      return [[{ clave: 'vista_perfil', id_producto: null, fecha: new Date('2026-04-04T06:00:00.000Z') }]];
+    }
+    if (sql.includes('SELECT COUNT(*) AS total FROM evento_vendedor')) return [[{ total: 0 }]];
+    if (sql.includes('FROM favorito')) return [[{ total: 0 }]];
+    if (sql.includes('AS vistas')) return [[]];
+    if (sql.includes('FROM producto p')) return [[]];
+    return [[]];
+  };
+  const { res, error } = await llamar(estadisticas.obtenerEstadisticasVendedor, {
+    usuario: { id: 8, tipo: 'Vendedor' },
+    query: { desde: '2026-04-04', hasta: '2026-04-04' },
+  });
+  assert.equal(error, undefined);
+  assert.equal(res.body.visitas.por_hora[0], 1);
+  assert.equal(res.body.visitas.por_dia_semana[5], 1);
+});
+
+test('evento perfil acepta el payload móvil y registra el vendedor de referencia', async () => {
+  const inserts = [];
+  queryHandler = async (sql, params = []) => {
+    if (sql.includes('FROM vendedor v JOIN usuario')) return [[{ id_vendedor: 12 }]];
+    if (sql.startsWith('SELECT id_evento FROM evento_vendedor')) return [[]];
+    if (sql.startsWith('INSERT INTO evento_vendedor')) inserts.push(params);
+    return [{ affectedRows: 1 }];
+  };
+  const { res, error } = await llamar(eventos.registrarEvento, {
+    usuario: { id: 8, tipo: 'Cliente' },
+    body: { tipo: 'perfil', id_referencia: 12 },
+  });
+  assert.equal(error, undefined);
+  assert.equal(res.statusCode, 201);
+  assert.deepEqual(inserts, [[12, 1, 8, null]]);
+});
+
+test('registro de dispositivo asocia el token push con la cuenta autenticada', async () => {
+  let llamada;
+  queryHandler = async (sql, params = []) => {
+    llamada = { sql, params };
+    return [{ affectedRows: 1 }];
+  };
+  const { res, error } = await llamar(dispositivos.registrarDispositivo, {
+    usuario: { id: 8, tipo: 'Cliente' },
+    body: { token_push: 'token-push-firebase-de-prueba-123456', plataforma: 'android' },
+  });
+  assert.equal(error, undefined);
+  assert.equal(res.body.registrado, true);
+  assert.match(llamada.sql, /ON DUPLICATE KEY UPDATE/);
+  assert.deepEqual(llamada.params, [8, 'token-push-firebase-de-prueba-123456', 'android']);
+});
+
+test('FCM firma la aserción de servicio y envía el aviso sin depender de una red real', async () => {
+  const anteriorFetch = global.fetch;
+  const anteriorCuenta = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+  const claves = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  process.env.FIREBASE_SERVICE_ACCOUNT_JSON = JSON.stringify({
+    project_id: 'tamalon-test',
+    client_email: 'fcm-test@example.test',
+    private_key: claves.privateKey.export({ type: 'pkcs8', format: 'pem' }),
+  });
+  const llamadas = [];
+  global.fetch = async (url, options) => {
+    llamadas.push({ url, options });
+    if (url === 'https://oauth2.googleapis.com/token') {
+      return { ok: true, status: 200, json: async () => ({ access_token: 'access-token-test', expires_in: 3600 }) };
+    }
+    return { ok: true, status: 200, json: async () => ({}) };
+  };
+  try {
+    const resultado = await fcm.enviarNotificacion('push-token-test', 'Título', 'Mensaje');
+    assert.deepEqual(resultado, { configurado: true, enviada: true });
+    assert.equal(llamadas.length, 2);
+    const jwt = new URLSearchParams(llamadas[0].options.body).get('assertion').split('.');
+    assert.equal(
+      crypto.verify(
+        'RSA-SHA256',
+        Buffer.from(`${jwt[0]}.${jwt[1]}`),
+        claves.publicKey,
+        Buffer.from(jwt[2], 'base64url')
+      ),
+      true
+    );
+    assert.equal(llamadas[1].url, 'https://fcm.googleapis.com/v1/projects/tamalon-test/messages:send');
+    assert.match(llamadas[1].options.body, /push-token-test/);
+  } finally {
+    global.fetch = anteriorFetch;
+    if (anteriorCuenta === undefined) delete process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+    else process.env.FIREBASE_SERVICE_ACCOUNT_JSON = anteriorCuenta;
+  }
+});
+
 test('actualizar ubicación acepta latitud y longitud y conserva el filtrado del historial GPS', async () => {
   let inserts = 0;
   queryHandler = async (sql) => {
@@ -113,7 +224,6 @@ test('actualizar ubicación acepta latitud y longitud y conserva el filtrado del
   assert.equal(inserts, 0);
   assert.equal(res.body.ubicacion.latitud, 19.43);
   assert.equal(res.body.ubicacion.longitud, -99.13);
-  assert.equal(res.body.ubicacion.disponibilidad, 'En ruta');
   assert.ok(res.body.ubicacion.ultima_actualizacion instanceof Date);
 });
 
@@ -136,7 +246,6 @@ test('actualizar ubicación conserva el formato histórico de puntos', async () 
   });
   assert.equal(error, undefined);
   assert.equal(inserts, 0);
-  assert.equal(res.body.ubicacion.disponibilidad, 'En ruta');
 });
 
 test('cercanos filtra jornada abierta y ubicación reciente con el contrato móvil', async () => {

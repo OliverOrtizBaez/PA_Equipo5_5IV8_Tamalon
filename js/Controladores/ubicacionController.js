@@ -3,6 +3,7 @@ const C = require('../config/constantes');
 const MSG = require('../utils/mensajes');
 const { ErrorHttp, ErrorValidacion, asyncHandler } = require('../utils/errores');
 const { entero } = require('../utils/validaciones');
+const { notificarInicioJornada } = require('../services/notificacionesService');
 
 const RADIO_MAX_KM = 10;
 const TIERRA_KM = 6371;
@@ -58,9 +59,31 @@ const iniciarJornada = asyncHandler(async (req, res) => {
       [req.usuario.id]
     );
     if (abierta) return { jornada: abierta, existente: true };
+    let idRuta = req.body?.id_ruta === undefined ? null : entero(req.body.id_ruta);
+    if (req.body?.id_ruta !== undefined && idRuta === null) {
+      throw new ErrorValidacion(['Dato inválido en id_ruta']);
+    }
+    if (idRuta === null) {
+      const [hoy] = await conn.query(
+        `SELECT r.id_ruta FROM ruta r
+         JOIN dia_semana d ON d.id_dia = r.id_dia
+         WHERE r.id_vendedor = ? AND r.activa = 1
+           AND d.nombre = ?
+         ORDER BY r.id_ruta LIMIT 1`,
+        [req.usuario.id, new Intl.DateTimeFormat('es-MX', { weekday: 'long', timeZone: C.ZONA_NEGOCIO }).format(new Date())]
+      );
+      idRuta = hoy[0]?.id_ruta ?? null;
+    }
+    if (idRuta !== null) {
+      const [[ruta]] = await conn.query(
+        'SELECT id_ruta FROM ruta WHERE id_ruta = ? AND id_vendedor = ? AND activa = 1',
+        [idRuta, req.usuario.id]
+      );
+      if (!ruta) throw new ErrorHttp(404, 'La ruta no existe o no pertenece al vendedor');
+    }
     const [insertado] = await conn.query(
-      'INSERT INTO jornada (id_vendedor, inicio) VALUES (?, ?)',
-      [req.usuario.id, new Date()]
+      'INSERT INTO jornada (id_vendedor, id_ruta, inicio) VALUES (?, ?, ?)',
+      [req.usuario.id, idRuta, new Date()]
     );
     const [[nueva]] = await conn.query(
       'SELECT id_jornada, inicio FROM jornada WHERE id_jornada = ?',
@@ -68,6 +91,11 @@ const iniciarJornada = asyncHandler(async (req, res) => {
     );
     return { jornada: nueva, existente: false };
   });
+  if (!jornada.existente) {
+    notificarInicioJornada(req.usuario.id).catch((error) => {
+      console.error('[notificaciones] No se pudo consultar a los clientes favoritos:', error.message);
+    });
+  }
   res.status(jornada.existente ? 200 : 201).json({ ...jornada.jornada, en_ruta: true });
 });
 
@@ -77,12 +105,21 @@ const finalizarJornada = asyncHandler(async (req, res) => {
       'SELECT id_jornada, inicio FROM jornada WHERE id_vendedor = ? AND fin IS NULL FOR UPDATE',
       [req.usuario.id]
     );
-    if (!jornada) throw new ErrorHttp(409, 'No hay una jornada abierta');
+    if (!jornada) {
+      return { minutos: 0, kilometros: 0, mensaje: 'No hay una jornada abierta' };
+    }
     const fin = new Date();
     await conn.query('UPDATE jornada SET fin = ? WHERE id_jornada = ?', [fin, jornada.id_jornada]);
     const km = await distanciaJornada(conn, jornada.id_jornada);
+    await conn.query('UPDATE jornada SET km = ? WHERE id_jornada = ?', [Number(km.toFixed(2)), jornada.id_jornada]);
     const minutos = Math.max(0, Math.round((fin.getTime() - new Date(jornada.inicio).getTime()) / 60000));
-    return { id_jornada: jornada.id_jornada, fin, minutos, kilometros: Number(km.toFixed(3)) };
+    return {
+      id_jornada: jornada.id_jornada,
+      fin: fin.toISOString(),
+      minutos,
+      kilometros: Number(km.toFixed(2)),
+      mensaje: 'Jornada finalizada',
+    };
   });
   res.json(resultado);
 });
@@ -90,12 +127,13 @@ const finalizarJornada = asyncHandler(async (req, res) => {
 const actualizarUbicacion = asyncHandler(async (req, res) => {
   const puntos = Array.isArray(req.body?.puntos)
     ? req.body.puntos
-    : [{ latitud: req.body?.latitud, longitud: req.body?.longitud, precision_m: req.body?.precision_m, t: Date.now() }];
+    : [{ latitud: req.body?.latitud, longitud: req.body?.longitud, precision_m: req.body?.precision_m,
+         velocidad_ms: req.body?.velocidad_ms, momento_utc: req.body?.momento_utc, t: Date.now() }];
   if (!Array.isArray(puntos) || puntos.length < 1 || puntos.length > 20) {
     throw new ErrorValidacion(['Dato inválido en Puntos: debe contener de 1 a 20 ubicaciones']);
   }
   const validos = puntos.map((punto) => {
-    const t = punto?.t;
+    const t = punto?.momento_utc ? Date.parse(punto.momento_utc) : punto?.t;
     const fecha = new Date(t);
     if (!validarCoordenadas(punto?.latitud, punto?.longitud) ||
         !Number.isSafeInteger(t) || Number.isNaN(fecha.getTime()) ||
@@ -103,8 +141,18 @@ const actualizarUbicacion = asyncHandler(async (req, res) => {
           (typeof punto.precision_m !== 'number' || !Number.isFinite(punto.precision_m) || punto.precision_m < 0))) {
       throw new ErrorValidacion([MSG.UBICACION_INVALIDA]);
     }
+    if (punto.precision_m !== undefined && punto.precision_m > 100) {
+      return null;
+    }
+    if (punto.velocidad_ms !== undefined &&
+        (!Number.isFinite(punto.velocidad_ms) || punto.velocidad_ms < 0 || punto.velocidad_ms > 120 / 3.6)) {
+      return null;
+    }
     return { latitud: punto.latitud, longitud: punto.longitud, precision_m: punto.precision_m ?? null, fecha };
-  }).sort((a, b) => a.fecha - b.fecha);
+  }).filter(Boolean).sort((a, b) => a.fecha - b.fecha);
+  if (!validos.length) {
+    throw new ErrorValidacion(['Dato inválido en Ubicación: no hay puntos con calidad aceptable']);
+  }
 
   const recibidos = await transaccion(async (conn) => {
     const [[jornada]] = await conn.query(
@@ -126,6 +174,7 @@ const actualizarUbicacion = asyncHandler(async (req, res) => {
         punto
       ) : Infinity;
       const segundos = ultimo ? (punto.fecha.getTime() - new Date(ultimo.registrado).getTime()) / 1000 : Infinity;
+      if (ultimo && segundos > 0 && distancia / segundos > 120 / 3.6) continue;
       if (!ultimo || distancia >= C.MIN_GPS_METROS || segundos >= C.MIN_GPS_SEG) {
         await conn.query(
           `INSERT INTO ubicacion_historial (id_jornada, latitud, longitud, registrado)
@@ -137,13 +186,23 @@ const actualizarUbicacion = asyncHandler(async (req, res) => {
     }
 
     const masReciente = validos[validos.length - 1];
-    await conn.query(
-      `INSERT INTO ubicacion_actual (id_vendedor, latitud, longitud, precision_m)
-       VALUES (?, ?, ?, ?)
-       ON DUPLICATE KEY UPDATE latitud = VALUES(latitud), longitud = VALUES(longitud),
-                               precision_m = VALUES(precision_m), actualizado = CURRENT_TIMESTAMP(3)`,
-      [req.usuario.id, masReciente.latitud, masReciente.longitud, masReciente.precision_m]
+    const actualResultado = await conn.query(
+      'SELECT actualizado FROM ubicacion_actual WHERE id_vendedor = ?',
+      [req.usuario.id]
     );
+    const filasActual = Array.isArray(actualResultado?.[0])
+      ? actualResultado[0]
+      : (Array.isArray(actualResultado) ? actualResultado : []);
+    const actual = filasActual[0];
+    if (!actual || masReciente.fecha.getTime() >= new Date(actual.actualizado).getTime()) {
+      await conn.query(
+        `INSERT INTO ubicacion_actual (id_vendedor, latitud, longitud, precision_m)
+         VALUES (?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE latitud = VALUES(latitud), longitud = VALUES(longitud),
+                                 precision_m = VALUES(precision_m), actualizado = CURRENT_TIMESTAMP(3)`,
+        [req.usuario.id, masReciente.latitud, masReciente.longitud, masReciente.precision_m]
+      );
+    }
     const [[ubicacion]] = await conn.query(
       'SELECT latitud, longitud, actualizado FROM ubicacion_actual WHERE id_vendedor = ?',
       [req.usuario.id]
@@ -155,7 +214,6 @@ const actualizarUbicacion = asyncHandler(async (req, res) => {
     ubicacion: {
       latitud: Number(recibidos.ubicacion.latitud),
       longitud: Number(recibidos.ubicacion.longitud),
-      disponibilidad: 'En ruta',
       ultima_actualizacion: recibidos.ubicacion.actualizado,
     },
   });
@@ -191,7 +249,7 @@ const obtenerCercanos = asyncHandler(async (req, res) => {
   }
   const [filas] = await pool.query(
     `SELECT * FROM (
-       SELECT u.id_usuario, CONCAT(u.nombre, ' ', u.apellidos) AS nombre_completo,
+       SELECT j.id_jornada, u.id_usuario, CONCAT(u.nombre, ' ', u.apellidos) AS nombre_completo,
               u.foto_perfil, 'vendedor' AS rol,
               CASE WHEN pv.id_vendedor IS NOT NULL THEN 'premium' ELSE 'gratuito' END AS plan,
               ua.latitud, ua.longitud, ua.actualizado AS ultima_actualizacion,
@@ -207,6 +265,23 @@ const obtenerCercanos = asyncHandler(async (req, res) => {
       ORDER BY distancia_m LIMIT 50`,
     [longitud, latitud, ...parametros, radioKm * 1000]
   );
+  if (req.usuario?.tipo === C.TIPOS.CLIENTE) {
+    await transaccion(async (conn) => {
+      for (const fila of filas) {
+        const distancia = Math.round(Number(fila.distancia_m));
+        if (!Number.isFinite(distancia) || distancia > C.CERCA_VIO_M) continue;
+        await conn.query(
+          `INSERT INTO encuentro_cliente
+             (id_jornada, id_cliente, distancia_min_m, primera_vez, ultima_vez)
+           VALUES (?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+           ON DUPLICATE KEY UPDATE
+             distancia_min_m = LEAST(distancia_min_m, VALUES(distancia_min_m)),
+             ultima_vez = CURRENT_TIMESTAMP`,
+          [fila.id_jornada, req.usuario.id, distancia]
+        );
+      }
+    });
+  }
   res.json({
     vendedores: filas.map((fila) => ({
       id_usuario: Number(fila.id_usuario),

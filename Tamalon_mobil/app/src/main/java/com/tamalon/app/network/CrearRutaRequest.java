@@ -4,31 +4,31 @@ import com.google.gson.annotations.SerializedName;
 import java.util.List;
 
 public class CrearRutaRequest {
-    @SerializedName("id_vendedor")
-    public int idVendedor;
-
-    @SerializedName("estado")
-    public String estado;
+    @SerializedName("nombre")
+    public String nombre;
 
     @SerializedName("dia_semana")
     public String diaSemana;
 
-    @SerializedName("nombre")
-    public String nombre;
+    @SerializedName("hora_inicio")
+    public String horaInicio;
 
-    @SerializedName("horario")
-    public String horario;
+    @SerializedName("hora_fin")
+    public String horaFin;
+
+    @SerializedName("estado")
+    public String estado;
 
     @SerializedName("waypoints")
     public List<WaypointDto> waypoints;
 
-    public CrearRutaRequest(int idVendedor, String estado, String diaSemana,
-                            String nombre, String horario, List<WaypointDto> waypoints) {
-        this.idVendedor = idVendedor;
-        this.estado = estado;
-        this.diaSemana = diaSemana;
+    public CrearRutaRequest(String nombre, String diaSemana, String horaInicio, String horaFin,
+                            String estado, List<WaypointDto> waypoints) {
         this.nombre = nombre;
-        this.horario = horario;
+        this.diaSemana = diaSemana;
+        this.horaInicio = horaInicio;
+        this.horaFin = horaFin;
+        this.estado = estado;
         this.waypoints = waypoints;
     }
 }

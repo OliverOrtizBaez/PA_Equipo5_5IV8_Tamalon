@@ -48,8 +48,8 @@ public class AutenticacionService {
         return id != 0 ? context.getString(id) : resIdNombre;
     }
 
-    public void registrar(String nombre, String correo, String password,
-                          String confirmacion, String rol, boolean terminos,
+    public void registrar(String nombre, String apellidos, String correo, String password,
+                          String confirmacion, String rol, Integer idTipoVendedor, boolean terminos,
                           Callback<Usuario> callback) {
         ResultadoValidacion r;
         r = ValidadorRegistro.validarNombre(nombre);
@@ -66,7 +66,7 @@ public class AutenticacionService {
         if (!r.esValido()) { callback.onError(resolverResId(r.getMensajeErrorResId())); return; }
 
         String correoNorm = correo.trim().toLowerCase();
-        RegisterRequest req = new RegisterRequest(nombre.trim(), correoNorm, password, confirmacion);
+        RegisterRequest req = new RegisterRequest(nombre.trim(), apellidos != null ? apellidos.trim() : "", correoNorm, password, confirmacion, idTipoVendedor);
 
         Call<RegisterResponse> call;
         if ("vendedor".equalsIgnoreCase(rol)) {

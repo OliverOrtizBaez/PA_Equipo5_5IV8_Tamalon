@@ -8,6 +8,7 @@ const soloVendedores = verificarTipo(TIPOS.VENDEDOR);
 router.post('/jornada/iniciar', verificarSesion, soloVendedores, ubicacion.iniciarJornada);
 router.post('/jornada/finalizar', verificarSesion, soloVendedores, ubicacion.finalizarJornada);
 router.put('/mia', verificarSesion, soloVendedores, ubicacion.actualizarUbicacion);
+router.put('/mia/fuera-de-ruta', verificarSesion, soloVendedores, ubicacion.finalizarJornada);
 router.get('/cercanos', ubicacion.obtenerCercanos);
 router.get('/vendedores/:id', ubicacion.obtenerUbicacionVendedor);
 

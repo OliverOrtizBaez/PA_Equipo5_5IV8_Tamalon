@@ -26,7 +26,10 @@ import retrofit2.Call;
 import retrofit2.Callback;
 import retrofit2.Response;
 
-/** Presenta las subsecciones de perfil conectadas a la API REST. */
+/**
+ * Presenta las subsecciones de perfil conectadas a la API REST (Tamalon v2).
+ * Soporta edición con campos separados de Nombre y Apellidos.
+ */
 public class PerfilSeccionActivity extends AppCompatActivity {
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private ApiService apiService;
@@ -37,7 +40,7 @@ public class PerfilSeccionActivity extends AppCompatActivity {
     private Usuario usuario;
     private ImageView personalAvatar;
     private Button btnRemovePhoto;
-    private EditText personalNameInput, personalPhoneInput;
+    private EditText personalNombreInput, personalApellidosInput, personalPhoneInput;
     private static final int REQUEST_PROFILE_PHOTO = 704;
 
     @Override protected void onCreate(Bundle state) {
@@ -74,8 +77,12 @@ public class PerfilSeccionActivity extends AppCompatActivity {
     }
 
     private void configurarDatosPersonales() {
-        EditText name = findViewById(R.id.personal_name), email = findViewById(R.id.personal_email), phone = findViewById(R.id.personal_phone);
-        personalNameInput = name;
+        EditText etNombre = findViewById(R.id.personal_nombre);
+        EditText etApellidos = findViewById(R.id.personal_apellidos);
+        EditText email = findViewById(R.id.personal_email);
+        EditText phone = findViewById(R.id.personal_phone);
+        personalNombreInput = etNombre;
+        personalApellidosInput = etApellidos;
         personalPhoneInput = phone;
         personalAvatar = findViewById(R.id.personal_avatar);
         btnRemovePhoto = findViewById(R.id.remove_profile_photo);
@@ -96,27 +103,34 @@ public class PerfilSeccionActivity extends AppCompatActivity {
             @Override public void onExito(Usuario u) {
                 usuario = u;
                 runOnUiThread(() -> {
-                    name.setText(u.nombreCompleto);
+                    if (u.nombreCompleto != null) {
+                        String[] parts = u.nombreCompleto.split(" ", 2);
+                        etNombre.setText(parts[0]);
+                        if (parts.length > 1) etApellidos.setText(parts[1]);
+                    }
                     email.setText(u.correo);
                     phone.setText(u.telefono == null ? "" : u.telefono);
                     actualizarVistaFoto(u.fotoUri);
-                    sincronizarPerfilDesdeServidor(name, email, phone);
+                    sincronizarPerfilDesdeServidor(etNombre, etApellidos, email, phone);
                 });
             }
             @Override public void onError(String m) { runOnUiThread(() -> Toast.makeText(PerfilSeccionActivity.this, "No se pudieron cargar tus datos", Toast.LENGTH_SHORT).show()); }
         });
 
         findViewById(R.id.save_personal).setOnClickListener(v -> {
-            String n = name.getText().toString().trim(), tel = phone.getText().toString().trim();
-            if (n.length() < 2 || n.length() > 100) { name.setError("El nombre debe tener de 2 a 100 caracteres"); return; }
+            String nom = etNombre.getText().toString().trim();
+            String ap = etApellidos.getText().toString().trim();
+            String tel = phone.getText().toString().trim();
+            if (nom.length() < 2 || nom.length() > 60) { etNombre.setError("El nombre debe tener de 2 a 60 caracteres"); return; }
+            if (ap.length() < 2 || ap.length() > 60) { etApellidos.setError("Los apellidos deben tener de 2 a 60 caracteres"); return; }
             if (!tel.isEmpty() && !tel.matches("[0-9]{10}")) { phone.setError("El teléfono debe contener 10 dígitos"); return; }
             if (usuario == null) { Toast.makeText(this, "Espera a que carguen tus datos", Toast.LENGTH_SHORT).show(); return; }
 
-            enviarActualizacionPerfil(n, tel, usuario.fotoUri, true);
+            enviarActualizacionPerfil(nom, ap, tel, usuario.fotoUri, true);
         });
     }
 
-    private void sincronizarPerfilDesdeServidor(EditText name, EditText email, EditText phone) {
+    private void sincronizarPerfilDesdeServidor(EditText etNombre, EditText etApellidos, EditText email, EditText phone) {
         apiService.obtenerPerfil().enqueue(new Callback<DtoUser>() {
             @Override
             public void onResponse(@NonNull Call<DtoUser> call, @NonNull Response<DtoUser> response) {
@@ -130,7 +144,8 @@ public class PerfilSeccionActivity extends AppCompatActivity {
                     }
                     guardarUsuarioLocal(usuario.nombreCompleto, usuario.telefono, usuario.fotoUri);
                     runOnUiThread(() -> {
-                        if (name != null && usuario.nombreCompleto != null) name.setText(usuario.nombreCompleto);
+                        if (dto.nombre != null && etNombre != null) etNombre.setText(dto.nombre);
+                        if (dto.apellidos != null && etApellidos != null) etApellidos.setText(dto.apellidos);
                         if (email != null && dto.correo != null) email.setText(dto.correo);
                         if (phone != null) phone.setText(usuario.telefono == null ? "" : usuario.telefono);
                         actualizarVistaFoto(usuario.fotoUri);
@@ -159,20 +174,20 @@ public class PerfilSeccionActivity extends AppCompatActivity {
         if (usuario == null) return;
         usuario.fotoUri = "";
         actualizarVistaFoto("");
-        String n = personalNameInput != null ? personalNameInput.getText().toString().trim() : usuario.nombreCompleto;
+        String nom = personalNombreInput != null ? personalNombreInput.getText().toString().trim() : "";
+        String ap = personalApellidosInput != null ? personalApellidosInput.getText().toString().trim() : "";
         String tel = personalPhoneInput != null ? personalPhoneInput.getText().toString().trim() : (usuario.telefono == null ? "" : usuario.telefono);
-        if (n == null || n.length() < 2) n = usuario.nombreCompleto;
-        enviarActualizacionPerfil(n, tel, "", false);
+        enviarActualizacionPerfil(nom, ap, tel, "", false);
     }
 
-    private void enviarActualizacionPerfil(String nombre, String telefono, String fotoPerfil, boolean mostrarExitoGeneral) {
+    private void enviarActualizacionPerfil(String nombre, String apellidos, String telefono, String fotoPerfil, boolean mostrarExitoGeneral) {
         String fotoPayload = fotoPerfil == null ? "" : fotoPerfil.trim();
-        ActualizarPerfilRequest req = new ActualizarPerfilRequest(nombre, telefono, fotoPayload);
+        ActualizarPerfilRequest req = new ActualizarPerfilRequest(nombre, apellidos, telefono, fotoPayload, null);
         apiService.actualizarPerfil(req).enqueue(new Callback<DtoUser>() {
             @Override
             public void onResponse(@NonNull Call<DtoUser> call, @NonNull Response<DtoUser> response) {
                 if (response.isSuccessful()) {
-                    usuario.nombreCompleto = nombre;
+                    usuario.nombreCompleto = nombre + (apellidos != null && !apellidos.isEmpty() ? " " + apellidos : "");
                     usuario.telefono = telefono;
                     usuario.fotoUri = fotoPayload;
                     DtoUser body = response.body();
@@ -184,13 +199,13 @@ public class PerfilSeccionActivity extends AppCompatActivity {
                     } else {
                         DtoUser current = tokenStore.getUser();
                         if (current != null) {
-                            current.nombreCompleto = nombre;
+                            current.nombreCompleto = usuario.nombreCompleto;
                             current.telefono = telefono;
                             current.fotoPerfil = fotoPayload;
                             tokenStore.saveUser(current);
                         }
                     }
-                    guardarUsuarioLocal(nombre, telefono, fotoPayload);
+                    guardarUsuarioLocal(usuario.nombreCompleto, telefono, fotoPayload);
                     String msg = mostrarExitoGeneral ? "Datos guardados en tu cuenta" : (fotoPayload.isEmpty() ? "Foto eliminada" : "Foto de perfil guardada");
                     Toast.makeText(PerfilSeccionActivity.this, msg, Toast.LENGTH_SHORT).show();
                 } else {
@@ -231,11 +246,10 @@ public class PerfilSeccionActivity extends AppCompatActivity {
             public void onSuccess(String url) {
                 usuario.fotoUri = url;
                 actualizarVistaFoto(url);
-                String n = personalNameInput != null ? personalNameInput.getText().toString().trim() : usuario.nombreCompleto;
+                String nom = personalNombreInput != null ? personalNombreInput.getText().toString().trim() : "";
+                String ap = personalApellidosInput != null ? personalApellidosInput.getText().toString().trim() : "";
                 String tel = personalPhoneInput != null ? personalPhoneInput.getText().toString().trim() : (usuario.telefono == null ? "" : usuario.telefono);
-                if (n == null || n.length() < 2) n = usuario.nombreCompleto;
-                if (!tel.isEmpty() && !tel.matches("[0-9]{10}")) tel = usuario.telefono == null ? "" : usuario.telefono;
-                enviarActualizacionPerfil(n, tel, url, false);
+                enviarActualizacionPerfil(nom, ap, tel, url, false);
             }
 
             @Override
@@ -262,15 +276,19 @@ public class PerfilSeccionActivity extends AppCompatActivity {
             @Override public void onExito(Usuario u) {
                 runOnUiThread(() -> {
                     notifications.setChecked(prefs.getBoolean("notificaciones_cercanas", false));
-                    notifications.setEnabled(u.esPremium());
-                    notifications.setText(u.esPremium() ? "Activar notificaciones de vendedores favoritos" : "Notificaciones (exclusivo Premium)");
+                    notifications.setEnabled(u.esCliente());
+                    notifications.setText(u.esCliente() ? "Activar notificaciones de vendedores favoritos" : "Notificaciones (exclusivo para clientes)");
                     notifications.setOnCheckedChangeListener((button, checked) -> {
-                        if (checked && !u.esPremium()) {
+                        if (checked && !u.esCliente()) {
                             button.setChecked(false);
-                            Toast.makeText(PerfilSeccionActivity.this, "Esta función es exclusiva de cuentas Premium", Toast.LENGTH_LONG).show();
+                            Toast.makeText(PerfilSeccionActivity.this, "Las notificaciones de favoritos son exclusivas para clientes", Toast.LENGTH_LONG).show();
                             return;
                         }
                         prefs.edit().putBoolean("notificaciones_cercanas", checked).apply();
+                        apiService.actualizarPreferencias(new PreferenciasRequest(checked)).enqueue(new Callback<Void>() {
+                            @Override public void onResponse(@NonNull Call<Void> call, @NonNull Response<Void> response) {}
+                            @Override public void onFailure(@NonNull Call<Void> call, @NonNull Throwable t) {}
+                        });
                     });
                 });
             }

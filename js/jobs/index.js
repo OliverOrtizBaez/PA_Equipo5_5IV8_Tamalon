@@ -2,6 +2,16 @@
 const { pool, transaccion } = require('../config/db');
 const C = require('../config/constantes');
 const { ESTADOS_CUENTA, RETENCION_LOGIN_MESES } = C;
+const TIERRA_KM = 6371;
+
+function distanciaKm(a, b) {
+  const rad = (n) => n * Math.PI / 180;
+  const dLat = rad(Number(b.latitud) - Number(a.latitud));
+  const dLng = rad(Number(b.longitud) - Number(a.longitud));
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(Number(a.latitud))) *
+    Math.cos(rad(Number(b.latitud))) * Math.sin(dLng / 2) ** 2;
+  return 2 * TIERRA_KM * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+}
 
 async function reactivarSuspensionesVencidas() {
   await transaccion(async (conn) => {
@@ -36,34 +46,35 @@ async function limpiezaPeriodica() {
 async function cerrarJornadasSinPuntos() {
   const ahora = new Date();
   const limite = new Date(ahora.getTime() - C.JORNADA_SIN_LATIDOS_MIN * 60 * 1000);
-  const [resultado] = await pool.query(
-    `UPDATE jornada j
-        LEFT JOIN ubicacion_actual ua ON ua.id_vendedor = j.id_vendedor
-       SET j.fin = COALESCE(ua.actualizado, j.inicio)
-     WHERE j.fin IS NULL
-       AND COALESCE(ua.actualizado, j.inicio) < ?`,
-    [limite]
-  );
-  if (resultado.affectedRows) {
-    console.log(`[job:jornada] ${resultado.affectedRows} jornada(s) cerrada(s) por falta de puntos`);
-  }
-}
-
-async function existeTabla(nombreTabla) {
-  const [filas] = await pool.query(
-    `SELECT 1 FROM information_schema.tables
-      WHERE table_schema = DATABASE() AND table_name = ? LIMIT 1`,
-    [nombreTabla]
-  );
-  return filas.length > 0;
+  const cerradas = await transaccion(async (conn) => {
+    const [jornadas] = await conn.query(
+      `SELECT j.id_jornada, j.inicio, COALESCE(ua.actualizado, j.inicio) AS ultimo_latido
+         FROM jornada j
+         LEFT JOIN ubicacion_actual ua ON ua.id_vendedor = j.id_vendedor
+        WHERE j.fin IS NULL AND COALESCE(ua.actualizado, j.inicio) < ?
+        FOR UPDATE`,
+      [limite]
+    );
+    for (const jornada of jornadas) {
+      const [puntos] = await conn.query(
+        'SELECT latitud, longitud FROM ubicacion_historial WHERE id_jornada = ? ORDER BY registrado, id_punto',
+        [jornada.id_jornada]
+      );
+      let km = 0;
+      for (let i = 1; i < puntos.length; i += 1) km += distanciaKm(puntos[i - 1], puntos[i]);
+      await conn.query(
+        'UPDATE jornada SET fin = ?, km = ? WHERE id_jornada = ? AND fin IS NULL',
+        [jornada.ultimo_latido, Number(km.toFixed(2)), jornada.id_jornada]
+      );
+    }
+    return jornadas.length;
+  });
+  if (cerradas) console.log(`[job:jornada] ${cerradas} jornada(s) cerrada(s) por falta de puntos`);
 }
 
 async function limpiarPuntoRecorrido() {
-  const tienePuntoRecorrido = await existeTabla('punto_recorrido');
-  const tabla = tienePuntoRecorrido ? 'punto_recorrido' : 'ubicacion_historial';
-  const columnaFecha = tienePuntoRecorrido ? 'momento' : 'registrado';
   const [resultado] = await pool.query(
-    `DELETE FROM ${tabla} WHERE ${columnaFecha} < DATE_SUB(?, INTERVAL ? DAY)`,
+    'DELETE FROM ubicacion_historial WHERE registrado < DATE_SUB(?, INTERVAL ? DAY)',
     [new Date(), C.RETENCION_PUNTOS_DIAS]
   );
   if (resultado.affectedRows) {
@@ -72,10 +83,8 @@ async function limpiarPuntoRecorrido() {
 }
 
 async function limpiarEvento() {
-  const tieneEvento = await existeTabla('evento');
-  const tabla = tieneEvento ? 'evento' : 'evento_vendedor';
   const [resultado] = await pool.query(
-    `DELETE FROM ${tabla} WHERE fecha < DATE_SUB(?, INTERVAL ? MONTH)`,
+    'DELETE FROM evento_vendedor WHERE fecha < DATE_SUB(?, INTERVAL ? MONTH)',
     [new Date(), C.RETENCION_EVENTOS_MESES]
   );
   if (resultado.affectedRows) {
@@ -112,5 +121,4 @@ function iniciarJobs() {
 module.exports = {
   iniciarJobs, reactivarSuspensionesVencidas, limpiezaPeriodica,
   cerrarJornadasSinPuntos, limpiarPuntoRecorrido, limpiarEvento, expirarUbicaciones,
-  limpiarHistorialUbicaciones: limpiarPuntoRecorrido,
 };

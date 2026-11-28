@@ -7,10 +7,12 @@ import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
+import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 import com.tamalon.app.R;
 import com.tamalon.app.model.Usuario;
 import com.tamalon.app.network.ApiClient;
+import com.tamalon.app.network.EventoRequest;
 import com.tamalon.app.network.VendedorListaDto;
 import com.tamalon.app.network.VendedoresListaResponse;
 import com.tamalon.app.repository.UsuarioRepository;
@@ -22,6 +24,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import retrofit2.Call;
 import retrofit2.Callback;
+import retrofit2.Response;
 import retrofit2.Response;
 
 /** El Cliente ve el perfil del Vendedor y puede reportarlo (RF23.2). */
@@ -35,6 +38,12 @@ public class VendedorDetailActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState); setContentView(R.layout.activity_vendor_detail);
         authService = new AutenticacionService(this);
         vendedorId = getIntent().getIntExtra("vendedor_id", -1);
+        if (vendedorId > 0) {
+            ApiClient.getApiService(this).registrarEvento(new EventoRequest("perfil", vendedorId)).enqueue(new Callback<Void>() {
+                @Override public void onResponse(@NonNull Call<Void> call, @NonNull Response<Void> response) {}
+                @Override public void onFailure(@NonNull Call<Void> call, @NonNull Throwable t) {}
+            });
+        }
         planCliente = getIntent().getStringExtra("plan_cliente") == null ? "gratuito" : getIntent().getStringExtra("plan_cliente");
         String nombreExtra = getIntent().getStringExtra("vendedor_nombre");
         String fotoExtra = getIntent().getStringExtra("vendedor_foto");

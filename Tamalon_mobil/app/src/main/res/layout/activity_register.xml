@@ -44,23 +44,42 @@
                 android:text="@string/register_title"
                 android:textSize="25sp" />
 
-            <!-- Nombre completo -->
+            <!-- Nombre y Apellidos -->
             <TextView
                 style="@style/Tamalon.Caption"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
-                android:text="@string/register_name_label" />
+                android:text="Nombre" />
 
             <EditText
-                android:id="@+id/register_name"
+                android:id="@+id/register_nombre"
                 android:layout_width="match_parent"
                 android:layout_height="40dp"
                 android:layout_marginTop="4dp"
                 android:background="@drawable/bg_input"
-                android:hint="@string/register_name_hint"
+                android:hint="Tu nombre"
                 android:inputType="textPersonName|textCapWords"
-                android:maxLength="100"
+                android:maxLength="60"
+                android:paddingHorizontal="10dp"
+                android:textSize="10sp" />
+
+            <TextView
+                style="@style/Tamalon.Caption"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="Apellidos" />
+
+            <EditText
+                android:id="@+id/register_apellidos"
+                android:layout_width="match_parent"
+                android:layout_height="40dp"
+                android:layout_marginTop="4dp"
+                android:background="@drawable/bg_input"
+                android:hint="Tus apellidos"
+                android:inputType="textPersonName|textCapWords"
+                android:maxLength="60"
                 android:paddingHorizontal="10dp"
                 android:textSize="10sp" />
 
@@ -136,6 +155,14 @@
                     android:text="@string/rol_vendedor"
                     android:textSize="9sp" />
             </RadioGroup>
+
+            <Spinner
+                android:id="@+id/register_tipo_vendedor_spinner"
+                android:layout_width="match_parent"
+                android:layout_height="40dp"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_input"
+                android:visibility="gone" />
 
             <CheckBox
                 android:id="@+id/register_terms"
