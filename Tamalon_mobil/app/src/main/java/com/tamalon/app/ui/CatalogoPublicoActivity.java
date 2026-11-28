@@ -81,7 +81,7 @@ public class CatalogoPublicoActivity extends AppCompatActivity {
         apiService = ApiClient.getApiService(this);
         vendedorId = getIntent().getIntExtra("vendedor_id", -1);
         if (vendedorId > 0) {
-            apiService.registrarEvento(new EventoRequest("catalogo", vendedorId)).enqueue(new Callback<Void>() {
+            apiService.registrarEvento(new EventoRequest("perfil", vendedorId)).enqueue(new Callback<Void>() {
                 @Override public void onResponse(@NonNull Call<Void> call, @NonNull Response<Void> response) {}
                 @Override public void onFailure(@NonNull Call<Void> call, @NonNull Throwable t) {}
             });
@@ -146,6 +146,10 @@ public class CatalogoPublicoActivity extends AppCompatActivity {
                 if (response.isSuccessful() && response.body() != null && response.body().catalogos != null) {
                     List<CatalogoDto> visibles = new ArrayList<>();
                     for (CatalogoDto c : response.body().catalogos) {
+                        apiService.registrarEvento(new EventoRequest("catalogo", c.idCatalogo)).enqueue(new Callback<Void>() {
+                            @Override public void onResponse(@NonNull Call<Void> call, @NonNull Response<Void> response) {}
+                            @Override public void onFailure(@NonNull Call<Void> call, @NonNull Throwable t) {}
+                        });
                         String est = c.visible ? "Activo" : "Inactivo";
                         if (!"Oculto".equalsIgnoreCase(est) && !"Inactivo".equalsIgnoreCase(est) && c.visible) {
                             visibles.add(c);
@@ -399,6 +403,12 @@ public class CatalogoPublicoActivity extends AppCompatActivity {
             }
             ProductHolder ph = (ProductHolder) holder;
             ProductoDto p = item.product;
+            if (p.idProducto > 0) {
+                apiService.registrarEvento(new EventoRequest("producto", p.idProducto)).enqueue(new Callback<Void>() {
+                    @Override public void onResponse(@NonNull Call<Void> call, @NonNull Response<Void> response) {}
+                    @Override public void onFailure(@NonNull Call<Void> call, @NonNull Throwable t) {}
+                });
+            }
             ImagenPerfil.mostrarProducto(ph.thumb, p.getImagenEfectiva(), CatalogoPublicoActivity.this);
             ph.name.setText(p.nombre);
             ph.cat.setText(p.categoria == null || p.categoria.trim().isEmpty() ? "" : p.categoria);

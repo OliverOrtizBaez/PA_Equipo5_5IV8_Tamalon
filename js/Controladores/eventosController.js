@@ -36,6 +36,15 @@ const registrarEvento = asyncHandler(async (req, res) => {
     );
     if (!producto) throw new ErrorHttp(404, 'Producto no encontrado');
     idVendedor = producto.id_vendedor;
+  } else if (tipo === 'catalogo') {
+    const [[catalogo]] = await pool.query(
+      `SELECT c.id_vendedor FROM catalogo c
+         JOIN usuario u ON u.id_usuario = c.id_vendedor
+        WHERE c.id_catalogo = ? AND c.visible = 1 AND u.id_estado_cuenta = 1`,
+      [idReferencia]
+    );
+    if (!catalogo) throw new ErrorHttp(404, 'Catálogo no encontrado');
+    idVendedor = catalogo.id_vendedor;
   } else {
     const [[vendedor]] = await pool.query(
       `SELECT v.id_vendedor FROM vendedor v JOIN usuario u ON u.id_usuario = v.id_vendedor

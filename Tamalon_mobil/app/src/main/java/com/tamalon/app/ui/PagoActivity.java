@@ -38,7 +38,7 @@ public class PagoActivity extends AppCompatActivity {
     private ApiService apiService;
     private int usuarioId = -1;
     private final String planId = "premium";
-    private String precio = "49.00";
+    private String precio = "50.00";
 
     @Override
     protected void onCreate(Bundle state) {
@@ -103,7 +103,7 @@ public class PagoActivity extends AppCompatActivity {
                         return;
                     }
 
-                    Boolean habilitado = miPlan.pagoSimuladoHabilitado;
+                    Boolean habilitado = miPlan.pagoDemoHabilitado;
                     if (Boolean.FALSE.equals(habilitado)) {
                         btnPagar.setVisibility(View.GONE);
                         btnRechazar.setVisibility(View.GONE);

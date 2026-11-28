@@ -4,9 +4,6 @@ import com.google.gson.annotations.SerializedName;
 import java.util.List;
 
 public class MiPlanResponse {
-    @SerializedName("rol")
-    public String rol;
-
     @SerializedName("tipo")
     public String tipo;
 
@@ -25,8 +22,8 @@ public class MiPlanResponse {
     @SerializedName("moneda")
     public String moneda;
 
-    @SerializedName("pago_simulado_habilitado")
-    public Boolean pagoSimuladoHabilitado;
+    @SerializedName("pago_demo_habilitado")
+    public Boolean pagoDemoHabilitado;
 
     @SerializedName("pagos")
     public List<Object> pagos;

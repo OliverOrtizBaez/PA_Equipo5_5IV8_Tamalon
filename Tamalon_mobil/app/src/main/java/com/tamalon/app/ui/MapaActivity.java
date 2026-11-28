@@ -838,28 +838,16 @@ public class MapaActivity extends AppCompatActivity {
 
         boolean nuevoEstado = !enRuta;
         if (nuevoEstado) {
-            apiService.iniciarJornada().enqueue(new Callback<Void>() {
+            apiService.obtenerMisRutas().enqueue(new Callback<RutasResponse>() {
                 @Override
-                public void onResponse(@NonNull Call<Void> call, @NonNull Response<Void> response) {
-                    enRuta = true;
-                    runOnUiThread(() -> {
-                        actualizarVistaEstadoRuta();
-                        Intent serviceIntent = new Intent(MapaActivity.this, UbicacionService.class);
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                            startForegroundService(serviceIntent);
-                        } else {
-                            startService(serviceIntent);
-                        }
-                        if (ultimaUbicacion != null) {
-                            enviarUbicacionServidor(ultimaUbicacion.getLatitude(), ultimaUbicacion.getLongitude());
-                        }
-                        Toast.makeText(MapaActivity.this, "Recorrido iniciado", Toast.LENGTH_SHORT).show();
-                    });
+                public void onResponse(@NonNull Call<RutasResponse> call, @NonNull Response<RutasResponse> response) {
+                    List<RutaDto> rutas = (response.isSuccessful() && response.body() != null) ? response.body().rutas : new ArrayList<>();
+                    runOnUiThread(() -> mostrarDialogoIniciarJornada(rutas));
                 }
 
                 @Override
-                public void onFailure(@NonNull Call<Void> call, @NonNull Throwable t) {
-                    Toast.makeText(MapaActivity.this, "Error al iniciar recorrido en el servidor", Toast.LENGTH_SHORT).show();
+                public void onFailure(@NonNull Call<RutasResponse> call, @NonNull Throwable t) {
+                    runOnUiThread(() -> ejecutarIniciarJornada(null));
                 }
             });
         } else {
@@ -920,5 +908,65 @@ public class MapaActivity extends AppCompatActivity {
         intent.putExtra("vendedor_id", vendedorId);
         intent.putExtra("plan_cliente", plan);
         startActivity(intent);
+    }
+
+    private void mostrarDialogoIniciarJornada(List<RutaDto> rutas) {
+        List<String> opciones = new ArrayList<>();
+        List<Integer> idsRutas = new ArrayList<>();
+        opciones.add("Recorrido libre (sin ruta específica)");
+        idsRutas.add(null);
+
+        if (rutas != null) {
+            for (RutaDto r : rutas) {
+                if ("Activa".equalsIgnoreCase(r.estado)) {
+                    opciones.add(r.nombre + " (" + r.diaSemana + ")");
+                    idsRutas.add(r.idRuta);
+                }
+            }
+        }
+
+        CharSequence[] items = opciones.toArray(new CharSequence[0]);
+        new AlertDialog.Builder(this)
+                .setTitle("Iniciar recorrido")
+                .setItems(items, (dialog, which) -> {
+                    Integer idRutaSel = idsRutas.get(which);
+                    ejecutarIniciarJornada(idRutaSel);
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
+    }
+
+    private void ejecutarIniciarJornada(Integer idRuta) {
+        Call<Void> call = (idRuta != null && idRuta > 0)
+                ? apiService.iniciarJornada(new IniciarJornadaRequest(idRuta))
+                : apiService.iniciarJornada();
+
+        call.enqueue(new Callback<Void>() {
+            @Override
+            public void onResponse(@NonNull Call<Void> call, @NonNull Response<Void> response) {
+                if (response.isSuccessful() || response.code() == 409) {
+                    enRuta = true;
+                    runOnUiThread(() -> {
+                        actualizarVistaEstadoRuta();
+                        Intent serviceIntent = new Intent(MapaActivity.this, UbicacionService.class);
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            startForegroundService(serviceIntent);
+                        } else {
+                            startService(serviceIntent);
+                        }
+                        Toast.makeText(MapaActivity.this, "Recorrido iniciado", Toast.LENGTH_SHORT).show();
+                    });
+                } else {
+                    String err = ApiErrorHelper.parseError(MapaActivity.this, null, response);
+                    Toast.makeText(MapaActivity.this, err, Toast.LENGTH_LONG).show();
+                }
+            }
+
+            @Override
+            public void onFailure(@NonNull Call<Void> call, @NonNull Throwable t) {
+                String err = ApiErrorHelper.parseError(MapaActivity.this, t, null);
+                Toast.makeText(MapaActivity.this, err, Toast.LENGTH_LONG).show();
+            }
+        });
     }
 }

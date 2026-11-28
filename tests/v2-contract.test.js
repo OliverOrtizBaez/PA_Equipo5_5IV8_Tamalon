@@ -147,6 +147,26 @@ test('evento perfil acepta el payload móvil y registra el vendedor de referenci
   assert.deepEqual(inserts, [[12, 1, 8, null]]);
 });
 
+test('evento catálogo resuelve id_catalogo al vendedor dueño', async () => {
+  const inserts = [];
+  queryHandler = async (sql, params = []) => {
+    if (sql.includes('SELECT c.id_vendedor FROM catalogo c')) {
+      assert.deepEqual(params, [42]);
+      return [[{ id_vendedor: 12 }]];
+    }
+    if (sql.startsWith('SELECT id_evento FROM evento_vendedor')) return [[]];
+    if (sql.startsWith('INSERT INTO evento_vendedor')) inserts.push(params);
+    return [{ affectedRows: 1 }];
+  };
+  const { res, error } = await llamar(eventos.registrarEvento, {
+    usuario: { id: 8, tipo: 'Cliente' },
+    body: { tipo: 'catalogo', id_referencia: 42 },
+  });
+  assert.equal(error, undefined);
+  assert.equal(res.statusCode, 201);
+  assert.deepEqual(inserts, [[12, 2, 8, null]]);
+});
+
 test('registro de dispositivo asocia el token push con la cuenta autenticada', async () => {
   let llamada;
   queryHandler = async (sql, params = []) => {
@@ -322,4 +342,21 @@ test('listado admin sin buscar devuelve todos y ordena por nombre, apellidos e I
   assert.equal(res.body.usuarios.length, 1);
   assert.match(sqlListado, /ORDER BY nombre, apellidos, id_usuario/);
   assert.doesNotMatch(sqlListado, /WHERE/i);
+});
+
+test('las rutas de admin se cargan con todos sus handlers registrados', () => {
+  const router = require('../js/routes/adminRoutes');
+  assert.ok(router);
+  assert.equal(typeof admin.cambiarPlan, 'function');
+});
+
+test('cambiar plan propaga errores de base de datos al manejador HTTP', async () => {
+  const errorBase = new Error('fallo simulado de base');
+  queryHandler = async () => { throw errorBase; };
+  const { error } = await llamar(admin.cambiarPlan, {
+    params: { id: '7' },
+    body: { plan: 'Premium' },
+    usuario: { id: 1, tipo: 'Administrador' },
+  });
+  assert.equal(error, errorBase);
 });

@@ -94,7 +94,7 @@
                     style="@style/Tamalon.Body"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="$49.00 MXN"
+                    android:text="$50.00 MXN"
                     android:textStyle="bold" />
             </LinearLayout>
         </LinearLayout>

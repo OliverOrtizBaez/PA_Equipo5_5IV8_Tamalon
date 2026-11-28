@@ -7,6 +7,7 @@ import retrofit2.Call;
 import retrofit2.http.Body;
 import retrofit2.http.DELETE;
 import retrofit2.http.GET;
+import retrofit2.http.HTTP;
 import retrofit2.http.Multipart;
 import retrofit2.http.POST;
 import retrofit2.http.PUT;
@@ -127,8 +128,8 @@ public interface ApiService {
     @GET("api/favoritos")
     Call<FavoritosResponse> obtenerFavoritos();
 
-    @POST("api/favoritos")
-    Call<Void> agregarFavorito(@Body AgregarFavoritoRequest request);
+    @POST("api/favoritos/{vendedor_id}")
+    Call<Void> agregarFavorito(@Path("vendedor_id") int vendedorId);
 
     @DELETE("api/favoritos/{vendedor_id}")
     Call<Void> eliminarFavorito(@Path("vendedor_id") int vendedorId);
@@ -151,8 +152,8 @@ public interface ApiService {
     @POST("api/dispositivos")
     Call<Void> registrarDispositivo(@Body DispositivoRequest request);
 
-    @DELETE("api/dispositivos/{token}")
-    Call<Void> eliminarDispositivo(@Path("token") String tokenPush);
+    @HTTP(method = "DELETE", path = "api/dispositivos", hasBody = true)
+    Call<Void> eliminarDispositivo(@Body DispositivoRequest request);
 
     // Suscripciones / Premium
     @GET("api/suscripciones/mia")

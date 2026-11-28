@@ -207,7 +207,7 @@ const buscarUsuarios = asyncHandler(async (req, res) => {
   });
 });
 
-const cambiarPremium = asyncHandler(async (req, res) => {
+async function cambiarPremiumImpl(req, res) {
   const idVendedor = parseId(req.params.id);
   const { otorgar } = req.body || {};
   if (typeof otorgar !== 'boolean') throw new ErrorValidacion(['Dato inválido en Otorgar: debe ser booleano']);
@@ -232,7 +232,9 @@ const cambiarPremium = asyncHandler(async (req, res) => {
     return otorgar;
   });
   res.json({ id_usuario: idVendedor, es_premium: premium });
-});
+}
+
+const cambiarPremium = asyncHandler(cambiarPremiumImpl);
 
 const cambiarPlan = asyncHandler(async (req, res) => {
   const plan = req.body?.plan;
@@ -240,7 +242,7 @@ const cambiarPlan = asyncHandler(async (req, res) => {
     throw new ErrorValidacion(['Dato inválido en Plan: debe ser Premium o Gratuito']);
   }
   req.body = { otorgar: plan === 'Premium' };
-  return cambiarPremium(req, res, () => {});
+  return cambiarPremiumImpl(req, res);
 });
 
 async function buscarCuenta(conn, id, lock = true) {
@@ -345,6 +347,6 @@ const consultarMensajesContacto = asyncHandler(async (req, res) => {
 
 module.exports = {
   crearAdministrador, consultarSuscripciones, consultarTrafico, consultarIngresos, exportarIngresos,
-  buscarUsuarios, cambiarPremium, suspenderIndefinidamente, suspenderTemporalmente, reactivarCuenta,
+  buscarUsuarios, cambiarPremium, cambiarPlan, suspenderIndefinidamente, suspenderTemporalmente, reactivarCuenta,
   consultarReportes, consultarMensajesContacto,
 };

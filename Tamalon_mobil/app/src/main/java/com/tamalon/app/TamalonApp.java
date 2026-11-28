@@ -5,10 +5,12 @@ import android.app.Application;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.StrictMode;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import com.tamalon.app.BuildConfig;
 import com.tamalon.app.network.SesionSocket;
 import com.tamalon.app.network.TokenStore;
 
@@ -25,6 +27,17 @@ public class TamalonApp extends Application {
     @Override
     public void onCreate() {
         super.onCreate();
+        if (BuildConfig.DEBUG) {
+            StrictMode.setThreadPolicy(new StrictMode.ThreadPolicy.Builder()
+                    .detectAll()
+                    .penaltyLog()
+                    .build());
+            StrictMode.setVmPolicy(new StrictMode.VmPolicy.Builder()
+                    .detectAll()
+                    .penaltyLog()
+                    .build());
+        }
+
         registerActivityLifecycleCallbacks(new ActivityLifecycleCallbacks() {
             @Override
             public void onActivityStarted(@NonNull Activity activity) {
@@ -52,7 +65,7 @@ public class TamalonApp extends Application {
                     }
                     disconnectRunnable = () -> {
                         if (startedActivityCount == 0) {
-                            SesionSocket.getInstance(getApplicationContext()).desconectar();
+                            SesionSocket.getInstance(getApplicationContext()).conectar();
                         }
                     };
                     handler.postDelayed(disconnectRunnable, 700L);

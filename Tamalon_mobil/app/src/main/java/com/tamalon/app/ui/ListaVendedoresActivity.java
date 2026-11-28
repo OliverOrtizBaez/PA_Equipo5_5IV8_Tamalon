@@ -619,7 +619,7 @@ public class ListaVendedoresActivity extends AppCompatActivity {
         editor.apply();
         executor.execute(() -> db.favoritoDao().insertar(new Favorito(usuarioId, vendedor.idUsuario)));
 
-        apiService.agregarFavorito(new AgregarFavoritoRequest(vendedor.idUsuario)).enqueue(new Callback<Void>() {
+        apiService.agregarFavorito(vendedor.idUsuario).enqueue(new Callback<Void>() {
             @Override
             public void onResponse(@NonNull Call<Void> call, @NonNull Response<Void> response) {
                 if (response.isSuccessful() || response.code() == 409) {
