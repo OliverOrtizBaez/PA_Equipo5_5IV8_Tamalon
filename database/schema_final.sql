@@ -1,6 +1,9 @@
 -- ============================================================
--- Tamalon v2 - esquema MySQL 8.0.16+  (3FN, columnas atomicas)
--- ATENCION: BORRA y recrea la base. Hacer respaldo antes si hay datos que importan.
+-- Tamalon - ESQUEMA FINAL (unica fuente de verdad)  MySQL 8.0.16+  (3FN, columnas atomicas)
+-- Base: el esquema ya desplegado en Aiven (usuario, rol, pago, premium_vendedor, ...) mas el
+-- delta de la v2: tipo de ruta con nombre y horario, jornada ligada a ruta, encuentros de clientes,
+-- preferencia de notificaciones y URLs de imagen.
+-- ATENCION: BORRA y recrea la base completa. Los datos actuales son de prueba y se pierden.
 --
 -- Reglas aplicadas
 --  1FN: sin valores compuestos (nombre_completo -> nombre + apellidos; dia_semana -> catalogo).
@@ -24,7 +27,7 @@ SET FOREIGN_KEY_CHECKS = 0;
 SET time_zone = '+00:00';
 
 DROP VIEW  IF EXISTS `vw_usuario`;
-DROP TABLE IF EXISTS `evento_vendedor`, `ubicacion_historial`, `jornada`, `ubicacion_actual`,
+DROP TABLE IF EXISTS `encuentro_cliente`, `punto_recorrido`, `evento`, `categoria`, `evento_vendedor`, `ubicacion_historial`, `jornada`, `ubicacion_actual`,
   `ubi_vendedor`, `notificacion_enviada`, `dispositivo`, `registro_login`, `waypoint`, `ruta`,
   `producto`, `catalogo`, `favorito`, `mensaje_contacto`, `solicitud_soporte`, `solicitudes_soporte`,
   `reporte`, `pago`, `suscripcion`, `sesion`, `recuperacion_pass`, `historial_plan`, `historial_rol`,
@@ -62,7 +65,7 @@ CREATE TABLE `dia_semana` (
   PRIMARY KEY (`id_dia`),
   UNIQUE KEY `uq_dia_nombre` (`nombre`)
 ) ENGINE=InnoDB;
-INSERT INTO `dia_semana` VALUES (1,'Lunes'),(2,'Martes'),(3,'Miercoles'),(4,'Jueves'),(5,'Viernes'),(6,'Sabado'),(7,'Domingo');
+INSERT INTO `dia_semana` VALUES (1,'Lunes'),(2,'Martes'),(3,'Miércoles'),(4,'Jueves'),(5,'Viernes'),(6,'Sábado'),(7,'Domingo');
 
 -- Tipo de vendedor: define el icono del mapa. 'icono' = nombre de recurso drawable en Android
 -- (ic_tipo_<clave>) y de archivo en la web (iconos/tipo_<clave>.svg).
@@ -122,7 +125,7 @@ CREATE TABLE `usuario` (
   `correo`           varchar(100) NOT NULL,
   `contrasena`       varchar(255) NOT NULL,
   `telefono`         varchar(10) DEFAULT NULL,
-  `foto_perfil`      text,
+  `foto_perfil`      varchar(500) DEFAULT NULL,   -- URL https del almacenamiento de imagenes
   `zona_horaria`     varchar(50) NOT NULL DEFAULT 'America/Mexico_City',
   `fecha_creacion`   timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id_usuario`),
@@ -153,7 +156,8 @@ CREATE TABLE `control_acceso` (
 ) ENGINE=InnoDB;
 
 CREATE TABLE `cliente` (
-  `id_cliente` int NOT NULL,
+  `id_cliente`      int NOT NULL,
+  `notif_favoritos` tinyint(1) NOT NULL DEFAULT 0,   -- avisos de vendedores favoritos (gratis para todo cliente)
   PRIMARY KEY (`id_cliente`),
   CONSTRAINT `fk_cliente_usuario` FOREIGN KEY (`id_cliente`) REFERENCES `usuario` (`id_usuario`) ON DELETE CASCADE
 ) ENGINE=InnoDB;
@@ -280,7 +284,7 @@ CREATE TABLE `producto` (
   `nombre`         varchar(60) NOT NULL,
   `descripcion`    varchar(300) NOT NULL,
   `precio`         decimal(10,2) NOT NULL,
-  `imagen`         text,
+  `imagen`         varchar(500) DEFAULT NULL,   -- URL https
   `visible`        tinyint(1) NOT NULL DEFAULT 1,
   `fecha_creacion` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id_producto`),
@@ -296,11 +300,15 @@ CREATE TABLE `ruta` (
   `id_ruta`     int NOT NULL AUTO_INCREMENT,
   `id_vendedor` int NOT NULL,
   `id_dia`      tinyint NOT NULL,
-  `activa`      tinyint(1) NOT NULL DEFAULT 1,
+  `nombre`      varchar(50) NOT NULL,
+  `hora_inicio` time NOT NULL,
+  `hora_fin`    time NOT NULL,
+  `activa`      tinyint(1) NOT NULL DEFAULT 1,      -- API: estado 'Activa' / 'Inactiva'
   PRIMARY KEY (`id_ruta`),
-  UNIQUE KEY `uq_ruta_dia` (`id_vendedor`,`id_dia`),
+  UNIQUE KEY `uq_ruta_dia` (`id_vendedor`,`id_dia`),   -- 1 ruta por dia: 5 rutas = 5 dias distintos
   CONSTRAINT `fk_ruta_vendedor` FOREIGN KEY (`id_vendedor`) REFERENCES `vendedor` (`id_vendedor`) ON DELETE CASCADE,
-  CONSTRAINT `fk_ruta_dia` FOREIGN KEY (`id_dia`) REFERENCES `dia_semana` (`id_dia`)
+  CONSTRAINT `fk_ruta_dia` FOREIGN KEY (`id_dia`) REFERENCES `dia_semana` (`id_dia`),
+  CONSTRAINT `chk_ruta_horas` CHECK (`hora_fin` > `hora_inicio`)
 ) ENGINE=InnoDB;
 
 CREATE TABLE `waypoint` (
@@ -336,13 +344,33 @@ CREATE TABLE `ubicacion_actual` (
 CREATE TABLE `jornada` (
   `id_jornada`  bigint NOT NULL AUTO_INCREMENT,
   `id_vendedor` int NOT NULL,
+  `id_ruta`     int DEFAULT NULL,                   -- ruta elegida al iniciar (NULL = recorrido libre)
   `inicio`      timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `fin`         timestamp NULL DEFAULT NULL,
+  `km`          decimal(7,2) DEFAULT NULL,          -- resumen calculado al cerrar; se conserva aunque se purgue ubicacion_historial
   `abierta_uq`  int GENERATED ALWAYS AS (IF(`fin` IS NULL, `id_vendedor`, NULL)) VIRTUAL,
   PRIMARY KEY (`id_jornada`),
   UNIQUE KEY `uq_jornada_abierta` (`abierta_uq`),     -- impide 2 jornadas abiertas del mismo vendedor
   KEY `idx_jornada_vendedor_inicio` (`id_vendedor`,`inicio`),
-  CONSTRAINT `fk_jornada_vendedor` FOREIGN KEY (`id_vendedor`) REFERENCES `vendedor` (`id_vendedor`) ON DELETE CASCADE
+  KEY `idx_jornada_ruta` (`id_ruta`),
+  CONSTRAINT `fk_jornada_vendedor` FOREIGN KEY (`id_vendedor`) REFERENCES `vendedor` (`id_vendedor`) ON DELETE CASCADE,
+  CONSTRAINT `fk_jornada_ruta` FOREIGN KEY (`id_ruta`) REFERENCES `ruta` (`id_ruta`) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+-- Encuentros: clientes REGISTRADOS que se acercaron a un vendedor durante una jornada.
+-- Solo se guarda la distancia MINIMA (no la ubicacion del cliente). Alimenta 'que ruta conviene mas'.
+-- Niveles (acumulativos): vio <= 3000 m, cerca <= 300 m, muy cerca <= 100 m (se calculan al consultar).
+CREATE TABLE `encuentro_cliente` (
+  `id_jornada`      bigint NOT NULL,
+  `id_cliente`      int NOT NULL,
+  `distancia_min_m` smallint unsigned NOT NULL,
+  `primera_vez`     timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `ultima_vez`      timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id_jornada`,`id_cliente`),
+  KEY `idx_encuentro_cliente` (`id_cliente`),
+  KEY `idx_encuentro_primera` (`primera_vez`),
+  CONSTRAINT `fk_encuentro_jornada` FOREIGN KEY (`id_jornada`) REFERENCES `jornada` (`id_jornada`) ON DELETE CASCADE,
+  CONSTRAINT `fk_encuentro_cliente` FOREIGN KEY (`id_cliente`) REFERENCES `cliente` (`id_cliente`) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 -- Puntos GPS de cada jornada (solo se guardan si el vendedor se movio >= 25 m o pasaron 60 s).
@@ -481,11 +509,14 @@ SELECT u.id_usuario,
        tv.clave  AS tipo_vendedor,
        tv.icono  AS icono_vendedor,
        (pv.id_vendedor IS NOT NULL) AS es_premium,
-       pv.fecha_activacion AS premium_desde
+       pv.fecha_activacion AS premium_desde,
+       CASE WHEN r.id_rol = 2 THEN IF(pv.id_vendedor IS NOT NULL,'Premium','Gratuito') END AS plan,
+       c.notif_favoritos
 FROM usuario u
 JOIN rol r ON r.id_rol = u.id_rol
 JOIN estado_cuenta ec ON ec.id_estado_cuenta = u.id_estado_cuenta
 LEFT JOIN suspension s ON s.id_usuario = u.id_usuario
 LEFT JOIN vendedor v ON v.id_vendedor = u.id_usuario
 LEFT JOIN tipo_vendedor tv ON tv.id_tipo_vendedor = v.id_tipo_vendedor
-LEFT JOIN premium_vendedor pv ON pv.id_vendedor = u.id_usuario;
+LEFT JOIN premium_vendedor pv ON pv.id_vendedor = u.id_usuario
+LEFT JOIN cliente c ON c.id_cliente = u.id_usuario;

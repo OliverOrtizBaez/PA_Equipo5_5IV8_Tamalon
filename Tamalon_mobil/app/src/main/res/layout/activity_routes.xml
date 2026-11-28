@@ -111,7 +111,7 @@
                     style="@style/Tamalon.Body"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Rutas programadas (Premium)"
+                    android:text="Más rutas con Premium"
                     android:textColor="@color/tamalon_ink"
                     android:textSize="14sp"
                     android:textStyle="bold" />
@@ -122,7 +122,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
                     android:gravity="center"
-                    android:text="Traza, guarda, edita y asigna hasta 3 rutas semanales con Tamalón Premium."
+                    android:text="Tu plan gratuito incluye 1 ruta. Con Tamalón Premium tienes hasta 5 rutas semanales y estadísticas de cuál te conviene más."
                     android:textColor="@color/tamalon_muted"
                     android:textSize="9.5sp" />
 

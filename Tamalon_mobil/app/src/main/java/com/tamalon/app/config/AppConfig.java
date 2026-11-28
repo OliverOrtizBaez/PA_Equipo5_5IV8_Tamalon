@@ -23,7 +23,8 @@ public final class AppConfig {
     public static final int CATALOGOS_PREMIUM   = 3;
     public static final int PRODUCTOS_GRATUITO  = 10;
     public static final int PRODUCTOS_PREMIUM   = 50;
-    public static final int RUTAS_PREMIUM       = 3;
+    public static final int RUTAS_GRATUITO      = 1;
+    public static final int RUTAS_PREMIUM       = 5;
     public static final int FAVORITOS_PREMIUM   = 5;
 
     // --- Límites de texto ---

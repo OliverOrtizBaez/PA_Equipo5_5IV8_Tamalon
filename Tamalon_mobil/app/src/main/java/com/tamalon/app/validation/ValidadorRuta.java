@@ -2,7 +2,8 @@ package com.tamalon.app.validation;
 
 public final class ValidadorRuta {
 
-    public static final int RUTAS_MAX_PREMIUM = 3;
+    public static final int RUTAS_MAX_GRATUITO = 1;
+    public static final int RUTAS_MAX_PREMIUM = 5;
     public static final int PUNTOS_MIN        = 2;
     public static final int PUNTOS_MAX        = 50;
 
@@ -20,8 +21,12 @@ public final class ValidadorRuta {
         return ResultadoValidacion.ok();
     }
 
-    public static ResultadoValidacion validarLimiteRutas(int rutasActuales) {
-        if (rutasActuales >= RUTAS_MAX_PREMIUM)
+    public static int limitePorPlan(boolean esPremium) {
+        return esPremium ? RUTAS_MAX_PREMIUM : RUTAS_MAX_GRATUITO;
+    }
+
+    public static ResultadoValidacion validarLimiteRutas(int rutasActuales, boolean esPremium) {
+        if (rutasActuales >= limitePorPlan(esPremium))
             return ResultadoValidacion.error("routes_limit");
         return ResultadoValidacion.ok();
     }

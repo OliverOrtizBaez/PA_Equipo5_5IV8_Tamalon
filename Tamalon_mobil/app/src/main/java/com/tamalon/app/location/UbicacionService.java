@@ -13,6 +13,7 @@ import android.location.LocationManager;
 import android.os.Build;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.util.Log;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -23,12 +24,19 @@ import com.tamalon.app.network.ApiService;
 import com.tamalon.app.network.JornadaResumenResponse;
 import com.tamalon.app.network.UbicacionMiaRequest;
 import com.tamalon.app.network.UbicacionMiaResponse;
+
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import retrofit2.Call;
 import retrofit2.Callback;
 import retrofit2.Response;
 
+/**
+ * Servicio en primer plano para el rastreo GPS nativo del vendedor (Tamalon v2).
+ * Respeta intervalos de 5s, 5m, filtros de precisión (30m GPS / 100m Red),
+ * exclusión de ubicaciones simuladas y sincronización segura de colas.
+ */
 public class UbicacionService extends Service {
     private static final String TAG = "UbicacionService";
     private static final String CHANNEL_ID = "ubicacion_channel";
@@ -38,7 +46,7 @@ public class UbicacionService extends Service {
     private LocationManager locationManager;
     private LocationListener locationListener;
     private ApiService apiService;
-    private final List<UbicacionPoint> offlineQueue = new ArrayList<>();
+    private final ConcurrentLinkedQueue<UbicacionPoint> offlineQueue = new ConcurrentLinkedQueue<>();
     private final List<UbicacionMiaRequest> batchBuffer = new ArrayList<>();
     private Location lastKnownLocation;
     private long lastSendTime = 0;
@@ -48,10 +56,12 @@ public class UbicacionService extends Service {
     public static class UbicacionPoint {
         public double lat;
         public double lng;
+        public Float precision;
         public long timestamp;
-        public UbicacionPoint(double lat, double lng, long timestamp) {
+        public UbicacionPoint(double lat, double lng, Float precision, long timestamp) {
             this.lat = lat;
             this.lng = lng;
+            this.precision = precision;
             this.timestamp = timestamp;
         }
     }
@@ -74,7 +84,7 @@ public class UbicacionService extends Service {
         PendingIntent stopPendingIntent = PendingIntent.getService(this, 0, stopIntent, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(this, CHANNEL_ID)
-                .setContentTitle("Tamalón")
+                .setContentTitle("Tamalon")
                 .setContentText("Compartiendo tu ubicación")
                 .setSmallIcon(R.drawable.ic_navigation)
                 .setOngoing(true)
@@ -109,7 +119,7 @@ public class UbicacionService extends Service {
                 provider = LocationManager.NETWORK_PROVIDER;
             }
             if (locationManager.isProviderEnabled(provider)) {
-                locationManager.requestLocationUpdates(provider, 10_000L, 10f, locationListener, Looper.getMainLooper());
+                locationManager.requestLocationUpdates(provider, 5_000L, 5f, locationListener, Looper.getMainLooper());
             }
         } catch (SecurityException e) {
             Log.e(TAG, "Security exception requesting location updates", e);
@@ -118,16 +128,26 @@ public class UbicacionService extends Service {
 
     private void processNewLocation(Location location) {
         if (location == null) return;
-        long age = System.currentTimeMillis() - location.getTime();
-        if (location.getAccuracy() > 50f || age > 30_000L) {
+        if (location.isFromMockProvider()) return;
+
+        long ageNanos = SystemClock.elapsedRealtimeNanos() - location.getElapsedRealtimeNanos();
+        if (ageNanos > 30_000_000_000L) { // > 30 seconds old
             return;
         }
+
+        boolean isGps = LocationManager.GPS_PROVIDER.equals(location.getProvider());
+        float maxAccuracy = isGps ? 30f : 100f;
+        if (location.hasAccuracy() && location.getAccuracy() > maxAccuracy) {
+            return;
+        }
+
         lastKnownLocation = location;
-        addPointAndSend(location.getLatitude(), location.getLongitude());
+        Float precision = location.hasAccuracy() ? location.getAccuracy() : null;
+        addPointAndSend(location.getLatitude(), location.getLongitude(), precision);
     }
 
-    private void addPointAndSend(double lat, double lng) {
-        batchBuffer.add(new UbicacionMiaRequest(lat, lng));
+    private synchronized void addPointAndSend(double lat, double lng, Float precision) {
+        batchBuffer.add(new UbicacionMiaRequest(lat, lng, precision));
         if (batchBuffer.size() >= 20) {
             flushBatch();
         } else {
@@ -138,7 +158,7 @@ public class UbicacionService extends Service {
         }
     }
 
-    private void flushBatch() {
+    private synchronized void flushBatch() {
         if (batchBuffer.isEmpty()) return;
         List<UbicacionMiaRequest> toSend = new ArrayList<>(batchBuffer);
         batchBuffer.clear();
@@ -151,7 +171,7 @@ public class UbicacionService extends Service {
                 if (!response.isSuccessful()) {
                     for (UbicacionMiaRequest req : toSend) {
                         if (offlineQueue.size() < 200) {
-                            offlineQueue.add(new UbicacionPoint(req.latitud, req.longitud, System.currentTimeMillis()));
+                            offlineQueue.add(new UbicacionPoint(req.latitud, req.longitud, req.precisionM, System.currentTimeMillis()));
                         }
                     }
                 } else {
@@ -162,7 +182,7 @@ public class UbicacionService extends Service {
             public void onFailure(@NonNull Call<UbicacionMiaResponse> call, @NonNull Throwable t) {
                 for (UbicacionMiaRequest req : toSend) {
                     if (offlineQueue.size() < 200) {
-                        offlineQueue.add(new UbicacionPoint(req.latitud, req.longitud, System.currentTimeMillis()));
+                        offlineQueue.add(new UbicacionPoint(req.latitud, req.longitud, req.precisionM, System.currentTimeMillis()));
                     }
                 }
             }
@@ -171,8 +191,9 @@ public class UbicacionService extends Service {
 
     private void flushOfflineQueue() {
         if (offlineQueue.isEmpty()) return;
-        UbicacionPoint pt = offlineQueue.remove(0);
-        apiService.actualizarUbicacionMia(new UbicacionMiaRequest(pt.lat, pt.lng)).enqueue(new Callback<UbicacionMiaResponse>() {
+        UbicacionPoint pt = offlineQueue.poll();
+        if (pt == null) return;
+        apiService.actualizarUbicacionMia(new UbicacionMiaRequest(pt.lat, pt.lng, pt.precision)).enqueue(new Callback<UbicacionMiaResponse>() {
             @Override public void onResponse(@NonNull Call<UbicacionMiaResponse> call, @NonNull Response<UbicacionMiaResponse> response) {
                 if (response.isSuccessful() && !offlineQueue.isEmpty()) {
                     flushOfflineQueue();
@@ -188,7 +209,8 @@ public class UbicacionService extends Service {
             @Override
             public void run() {
                 if (lastKnownLocation != null) {
-                    apiService.actualizarUbicacionMia(new UbicacionMiaRequest(lastKnownLocation.getLatitude(), lastKnownLocation.getLongitude())).enqueue(new Callback<UbicacionMiaResponse>() {
+                    Float precision = lastKnownLocation.hasAccuracy() ? lastKnownLocation.getAccuracy() : null;
+                    apiService.actualizarUbicacionMia(new UbicacionMiaRequest(lastKnownLocation.getLatitude(), lastKnownLocation.getLongitude(), precision)).enqueue(new Callback<UbicacionMiaResponse>() {
                         @Override public void onResponse(@NonNull Call<UbicacionMiaResponse> call, @NonNull Response<UbicacionMiaResponse> response) {}
                         @Override public void onFailure(@NonNull Call<UbicacionMiaResponse> call, @NonNull Throwable t) {}
                     });
@@ -201,7 +223,11 @@ public class UbicacionService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (intent != null && ACTION_STOP_JORNADA.equals(intent.getAction())) {
+        if (intent == null) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        if (ACTION_STOP_JORNADA.equals(intent.getAction())) {
             apiService.finalizarJornada().enqueue(new Callback<JornadaResumenResponse>() {
                 @Override public void onResponse(@NonNull Call<JornadaResumenResponse> call, @NonNull Response<JornadaResumenResponse> response) {}
                 @Override public void onFailure(@NonNull Call<JornadaResumenResponse> call, @NonNull Throwable t) {}
@@ -214,7 +240,9 @@ public class UbicacionService extends Service {
     @Override
     public void onDestroy() {
         if (locationManager != null && locationListener != null) {
-            locationManager.removeUpdates(locationListener);
+            try {
+                locationManager.removeUpdates(locationListener);
+            } catch (Exception ignored) {}
         }
         if (heartbeatHandler != null && heartbeatRunnable != null) {
             heartbeatHandler.removeCallbacks(heartbeatRunnable);

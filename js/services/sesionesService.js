@@ -48,7 +48,8 @@ async function iniciarSesion({ correo, contrasena, zona_horaria } = {}) {
 
   const [filas] = await pool.query(
     `SELECT u.id_usuario, u.nombre, u.apellidos, u.correo, u.telefono, u.foto_perfil, u.contrasena,
-            u.rol, u.es_premium, u.estado_cuenta, u.zona_horaria, u.id_tipo_vendedor,
+            u.rol, u.plan, u.es_premium, u.estado_cuenta, u.zona_horaria, u.id_tipo_vendedor,
+            u.notif_favoritos,
             u.tipo_vendedor, u.icono_vendedor, u.premium_desde,
             COALESCE(ca.intentos_fallidos, 0) AS intentos_fallidos, ca.ultimo_intento
        FROM vw_usuario u
@@ -120,11 +121,17 @@ async function iniciarSesion({ correo, contrasena, zona_horaria } = {}) {
       id_usuario: u.id_usuario,
       nombre: u.nombre,
       apellidos: u.apellidos,
+      nombre_completo: `${u.nombre} ${u.apellidos}`.trim(),
       correo: u.correo,
       telefono: u.telefono,
       foto_perfil: u.foto_perfil,
-      rol: u.rol,
+      tipo: u.rol,
+      plan: u.rol === 'Vendedor' ? (u.es_premium ? 'Premium' : 'Gratuito') : null,
+      rol: u.rol === 'Vendedor'
+        ? (u.es_premium ? 'Vendedor Premium' : 'Vendedor Gratuito')
+        : u.rol,
       es_premium: Boolean(u.es_premium),
+      ...(u.rol === 'Cliente' && { notif_favoritos: Boolean(u.notif_favoritos) }),
       ...(u.id_tipo_vendedor && {
         id_tipo_vendedor: u.id_tipo_vendedor,
         tipo_vendedor: u.tipo_vendedor,
@@ -154,6 +161,7 @@ async function validarToken(token) {
     `SELECT s.id_sesion, s.fecha_expiracion,
             u.id_usuario, u.nombre, u.apellidos, u.correo, u.telefono, u.foto_perfil, u.rol,
             u.es_premium, u.estado_cuenta, u.fin_suspension, u.zona_horaria, u.id_tipo_vendedor,
+            u.notif_favoritos,
             u.tipo_vendedor, u.icono_vendedor, u.premium_desde
        FROM sesion s JOIN vw_usuario u ON u.id_usuario = s.id_usuario
       WHERE s.token = ? AND s.id_usuario = ? LIMIT 1`,

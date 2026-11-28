@@ -199,16 +199,22 @@ public class RutasActivity extends AppCompatActivity {
         return "premium".equalsIgnoreCase(plan);
     }
 
+    private int limiteRutas() {
+        return ValidadorRuta.limitePorPlan(esPremium());
+    }
+
+    /** Todos los vendedores gestionan rutas: 1 con plan gratuito, 5 con Premium. */
     private void actualizarEstadoPlan() {
-        boolean prem = esPremium();
-        if (premiumLock != null) premiumLock.setVisibility(prem ? View.GONE : View.VISIBLE);
-        if (btnAdd != null) btnAdd.setVisibility(prem ? View.VISIBLE : View.GONE);
-        if (prem) {
-            cargarRutas();
-        } else {
-            if (emptyState != null) emptyState.setVisibility(View.GONE);
-            if (recycler != null) recycler.setVisibility(View.GONE);
-        }
+        if (btnAdd != null) btnAdd.setVisibility(View.VISIBLE);
+        actualizarAvisoPremium();
+        cargarRutas();
+    }
+
+    /** El aviso de Premium solo aparece a quien es gratuito y ya uso su unica ruta. */
+    private void actualizarAvisoPremium() {
+        if (premiumLock == null) return;
+        boolean mostrar = !esPremium() && rutasActuales.size() >= limiteRutas();
+        premiumLock.setVisibility(mostrar ? View.VISIBLE : View.GONE);
     }
 
     private void inicializarMapaTrazado() {
@@ -339,8 +345,10 @@ public class RutasActivity extends AppCompatActivity {
     }
 
     private void abrirFormularioNueva() {
-        if (rutasActuales.size() >= ValidadorRuta.RUTAS_MAX_PREMIUM) {
-            Toast.makeText(this, "Límite alcanzado: máximo 3 rutas programadas", Toast.LENGTH_LONG).show();
+        if (rutasActuales.size() >= limiteRutas()) {
+            Toast.makeText(this, esPremium()
+                    ? "Límite alcanzado: máximo " + limiteRutas() + " rutas programadas"
+                    : "Tu plan gratuito incluye 1 ruta. Con Premium puedes tener hasta " + ValidadorRuta.RUTAS_MAX_PREMIUM + ".", Toast.LENGTH_LONG).show();
             return;
         }
         rutaEnEdicion = null;
@@ -405,8 +413,8 @@ public class RutasActivity extends AppCompatActivity {
             mostrarErrorForm(rPts.getMensajeErrorResId());
             return;
         }
-        if (rutaEnEdicion == null && rutasActuales.size() >= ValidadorRuta.RUTAS_MAX_PREMIUM) {
-            mostrarErrorForm("Límite alcanzado: máximo 3 rutas permitidas.");
+        if (rutaEnEdicion == null && rutasActuales.size() >= limiteRutas()) {
+            mostrarErrorForm("Límite alcanzado: máximo " + limiteRutas() + " rutas permitidas.");
             return;
         }
 
@@ -536,8 +544,9 @@ public class RutasActivity extends AppCompatActivity {
                 rutasActuales.addAll(lista);
                 adapter.setItems(rutasActuales);
                 if (tvCounter != null) {
-                    tvCounter.setText(rutasActuales.size() + " de " + ValidadorRuta.RUTAS_MAX_PREMIUM + " rutas");
+                    tvCounter.setText(rutasActuales.size() + " de " + limiteRutas() + " rutas");
                 }
+                actualizarAvisoPremium();
                 if (emptyState != null) {
                     emptyState.setVisibility(rutasActuales.isEmpty() ? View.VISIBLE : View.GONE);
                 }

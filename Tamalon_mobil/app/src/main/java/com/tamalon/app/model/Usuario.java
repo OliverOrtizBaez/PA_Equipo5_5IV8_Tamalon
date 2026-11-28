@@ -32,9 +32,6 @@ public class Usuario {
     @ColumnInfo(name = "rol")
     public String rol;
 
-    @ColumnInfo(name = "es_premium")
-    public boolean esPremiumField;
-
     @ColumnInfo(name = "telefono")
     public String telefono;
 
@@ -75,7 +72,6 @@ public class Usuario {
         this.passwordSalt = passwordSalt;
         this.rol = rol;
         this.plan = "gratuito";
-        this.esPremiumField = false;
         this.fechaRegistro = System.currentTimeMillis();
     }
 
@@ -91,13 +87,13 @@ public class Usuario {
         return "administrador".equalsIgnoreCase(rol) || "Administrador".equalsIgnoreCase(rol);
     }
 
+    /** Premium solo existe para vendedores; el plan es la unica fuente de verdad. */
     public boolean esPremium() {
-        if (esCliente()) return false;
-        return "premium".equalsIgnoreCase(plan) || esPremiumField;
+        if (!esVendedor()) return false;
+        return "premium".equalsIgnoreCase(plan);
     }
 
     public boolean esPremiumReal() {
-        if (esCliente()) return false;
-        return "premium".equalsIgnoreCase(plan) || esPremiumField;
+        return esPremium();
     }
 }

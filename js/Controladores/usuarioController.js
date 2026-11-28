@@ -28,6 +28,20 @@ const obtenerMe = asyncHandler(async (req, res) => {
   res.json(await cargarPerfil(req.usuario.id));
 });
 
+const actualizarPreferencias = asyncHandler(async (req, res) => {
+  if (req.usuario.tipo !== C.TIPOS.CLIENTE) {
+    throw new ErrorHttp(403, 'Solo las cuentas de cliente pueden cambiar esta preferencia');
+  }
+  if (typeof req.body?.notif_favoritos !== 'boolean') {
+    throw new ErrorValidacion(['Dato inválido en notif_favoritos: debe ser true o false']);
+  }
+  await pool.query(
+    'UPDATE cliente SET notif_favoritos = ? WHERE id_cliente = ?',
+    [req.body.notif_favoritos ? 1 : 0, req.usuario.id]
+  );
+  res.json({ notif_favoritos: req.body.notif_favoritos });
+});
+
 const actualizarPerfil = asyncHandler(async (req, res) => {
   const { nombre, apellidos, telefono, id_tipo_vendedor: idTipo } = req.body || {};
   const errores = validar([
@@ -81,4 +95,4 @@ const actualizarFotoPerfil = asyncHandler(async (req, res) => {
   res.json({ mensaje: 'Foto de perfil actualizada' });
 });
 
-module.exports = { obtenerPerfil, obtenerMe, actualizarPerfil, actualizarFotoPerfil };
+module.exports = { obtenerPerfil, obtenerMe, actualizarPerfil, actualizarFotoPerfil, actualizarPreferencias };

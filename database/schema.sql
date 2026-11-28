@@ -1,19 +1,23 @@
 -- ============================================================
--- Tamalon - esquema MySQL 8.0.16+ (requerido para CHECK y funciones de ventana)
--- VERSION NORMALIZADA: tablas por tipo de usuario (vendedor, cliente) y columnas atomicas.
--- ATENCION: este script BORRA y recrea todas las tablas (se pierden los datos actuales).
--- Los tipos de dato son los mismos que en el esquema anterior.
+-- Tamalon - ESQUEMA FINAL (unica fuente de verdad)  MySQL 8.0.16+  (3FN, columnas atomicas)
+-- Base: el esquema ya desplegado en Aiven (usuario, rol, pago, premium_vendedor, ...) mas el
+-- delta de la v2: tipo de ruta con nombre y horario, jornada ligada a ruta, encuentros de clientes,
+-- preferencia de notificaciones y URLs de imagen.
+-- ATENCION: BORRA y recrea la base completa. Los datos actuales son de prueba y se pierden.
 --
--- Cambios respecto al esquema anterior:
---   usuarios.rol ('Vendedor Premium', ...)  -> usuarios.tipo ('Vendedor','Cliente','Administrador')
---                                              + plan ('Gratuito','Premium') en vendedor / cliente
---   usuarios.fecha_corte, usuarios.renovacion       -> vendedor / cliente
---   usuarios.intentos_fallidos/inicio_intentos/ultimo_intento -> control_acceso
---   historial_rol (rol_anterior, rol_nuevo)         -> historial_plan (plan_anterior, plan_nuevo)
---   registro_login.rol, solicitudes_soporte.rol_emisor -> eliminadas (se derivan de usuarios)
---   ubi_vendedor: la PK ahora es id_vendedor (se elimina id_ubicacion)
---   catalogo, ruta, ubi_vendedor, favorito, notificacion_enviada: FK a vendedor / cliente
---   vw_usuario: vista de SOLO LECTURA que recompone el antiguo campo "rol" (compatibilidad)
+-- Reglas aplicadas
+--  1FN: sin valores compuestos (nombre_completo -> nombre + apellidos; dia_semana -> catalogo).
+--  2FN: toda PK es simple; no hay dependencias parciales.
+--  3FN: ningun atributo depende de otro no-clave. Los datos "de lista" (roles, estados, tipos de
+--       vendedor, categorias, dias, estados de pago) viven en tablas catalogo con FK.
+--       Premium = EXISTENCIA de una fila en premium_vendedor (sin NULLs, sin fecha_corte, sin renovacion).
+--
+-- Cambios de negocio
+--  * Cliente Premium eliminado: cliente solo tiene id (favoritos libres para todo cliente).
+--  * Premium de vendedor: pago unico de $50 MXN, vitalicio. No hay vencimiento ni renovacion.
+--  * Tipo de vendedor (ropavejero, limpieza, basura, etc.) con icono; categorias de producto por tipo.
+--  * Ubicacion: ubicacion_actual (ultimo punto) + jornada (turno de trabajo) + ubicacion_historial
+--    (puntos para estadisticas premium) + evento_vendedor (vistas/favoritos para estadisticas).
 -- ============================================================
 CREATE DATABASE IF NOT EXISTS `tamalon_db` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE `tamalon_db`;
@@ -23,351 +27,496 @@ SET FOREIGN_KEY_CHECKS = 0;
 SET time_zone = '+00:00';
 
 DROP VIEW  IF EXISTS `vw_usuario`;
-DROP TABLE IF EXISTS `notificacion_enviada`;
-DROP TABLE IF EXISTS `dispositivo`;
-DROP TABLE IF EXISTS `registro_login`;
-DROP TABLE IF EXISTS `waypoint`;
-DROP TABLE IF EXISTS `ruta`;
-DROP TABLE IF EXISTS `producto`;
-DROP TABLE IF EXISTS `catalogo`;
-DROP TABLE IF EXISTS `favorito`;
-DROP TABLE IF EXISTS `mensaje_contacto`;
-DROP TABLE IF EXISTS `solicitudes_soporte`;
-DROP TABLE IF EXISTS `reporte`;
-DROP TABLE IF EXISTS `ubi_vendedor`;
-DROP TABLE IF EXISTS `suscripcion`;
-DROP TABLE IF EXISTS `sesion`;
-DROP TABLE IF EXISTS `recuperacion_pass`;
-DROP TABLE IF EXISTS `historial_plan`;
-DROP TABLE IF EXISTS `historial_rol`;      -- tabla anterior, reemplazada por historial_plan
-DROP TABLE IF EXISTS `control_acceso`;
-DROP TABLE IF EXISTS `vendedor`;
-DROP TABLE IF EXISTS `cliente`;
-DROP TABLE IF EXISTS `usuarios`;
-DROP TABLE IF EXISTS `rol`;
+DROP TABLE IF EXISTS `encuentro_cliente`, `punto_recorrido`, `evento`, `categoria`, `evento_vendedor`, `ubicacion_historial`, `jornada`, `ubicacion_actual`,
+  `ubi_vendedor`, `notificacion_enviada`, `dispositivo`, `registro_login`, `waypoint`, `ruta`,
+  `producto`, `catalogo`, `favorito`, `mensaje_contacto`, `solicitud_soporte`, `solicitudes_soporte`,
+  `reporte`, `pago`, `suscripcion`, `sesion`, `recuperacion_pass`, `historial_plan`, `historial_rol`,
+  `premium_vendedor`, `suspension`, `control_acceso`, `vendedor`, `cliente`, `usuarios`, `usuario`,
+  `categoria_producto`, `tipo_vendedor`, `dia_semana`, `estado_pago`, `estado_cuenta`, `rol`;
 
--- 1. Usuarios (datos comunes a TODA cuenta) -------------------
--- tipo: a que grupo pertenece la cuenta. El plan NO vive aqui: esta en vendedor / cliente.
--- Una cuenta 'Vendedor' tiene exactamente una fila en vendedor; una 'Cliente', una en cliente;
--- un 'Administrador' no tiene fila en ninguna de las dos (se garantiza desde la aplicacion).
-CREATE TABLE `usuarios` (
-  `id_usuario`      int NOT NULL AUTO_INCREMENT,
-  `nombre_completo` varchar(100) NOT NULL,
-  `contrasena`      varchar(255) NOT NULL,
-  `correo`          varchar(100) NOT NULL,
-  `telefono`        varchar(10) DEFAULT NULL,
-  `foto_perfil`     text,
-  `tipo`            varchar(20) NOT NULL,
-  `estado_cuenta`   varchar(30) NOT NULL DEFAULT 'Activa',
-  `zona_horaria`    varchar(50) NOT NULL DEFAULT 'America/Mexico_City',
-  `fecha_creacion`  timestamp NULL DEFAULT CURRENT_TIMESTAMP,
-  `fin_suspension`  timestamp NULL DEFAULT NULL,
+-- ===================== CATALOGOS (tablas de lista) =====================
+CREATE TABLE `rol` (
+  `id_rol`  tinyint NOT NULL,
+  `nombre`  varchar(20) NOT NULL,
+  PRIMARY KEY (`id_rol`),
+  UNIQUE KEY `uq_rol_nombre` (`nombre`)
+) ENGINE=InnoDB;
+INSERT INTO `rol` VALUES (1,'Administrador'),(2,'Vendedor'),(3,'Cliente');
+
+CREATE TABLE `estado_cuenta` (
+  `id_estado_cuenta` tinyint NOT NULL,
+  `nombre`           varchar(30) NOT NULL,
+  PRIMARY KEY (`id_estado_cuenta`),
+  UNIQUE KEY `uq_estado_cuenta_nombre` (`nombre`)
+) ENGINE=InnoDB;
+INSERT INTO `estado_cuenta` VALUES (1,'Activa'),(2,'Suspendida indefinidamente'),(3,'Suspendida temporalmente');
+
+CREATE TABLE `estado_pago` (
+  `id_estado_pago` tinyint NOT NULL,
+  `nombre`         varchar(20) NOT NULL,
+  PRIMARY KEY (`id_estado_pago`),
+  UNIQUE KEY `uq_estado_pago_nombre` (`nombre`)
+) ENGINE=InnoDB;
+INSERT INTO `estado_pago` VALUES (1,'Aprobado'),(2,'Rechazado'),(3,'Sin confirmar');
+
+CREATE TABLE `dia_semana` (
+  `id_dia`  tinyint NOT NULL,          -- 1 = Lunes ... 7 = Domingo
+  `nombre`  varchar(10) NOT NULL,
+  PRIMARY KEY (`id_dia`),
+  UNIQUE KEY `uq_dia_nombre` (`nombre`)
+) ENGINE=InnoDB;
+INSERT INTO `dia_semana` VALUES (1,'Lunes'),(2,'Martes'),(3,'Miércoles'),(4,'Jueves'),(5,'Viernes'),(6,'Sábado'),(7,'Domingo');
+
+-- Tipo de vendedor: define el icono del mapa. 'icono' = nombre de recurso drawable en Android
+-- (ic_tipo_<clave>) y de archivo en la web (iconos/tipo_<clave>.svg).
+CREATE TABLE `tipo_vendedor` (
+  `id_tipo_vendedor` smallint NOT NULL AUTO_INCREMENT,
+  `clave`            varchar(30) NOT NULL,
+  `nombre`           varchar(50) NOT NULL,
+  `icono`            varchar(50) NOT NULL,
+  `activo`           tinyint(1) NOT NULL DEFAULT 1,
+  PRIMARY KEY (`id_tipo_vendedor`),
+  UNIQUE KEY `uq_tipo_vendedor_clave` (`clave`)
+) ENGINE=InnoDB;
+INSERT INTO `tipo_vendedor` (`clave`,`nombre`,`icono`) VALUES
+ ('ropavejero',  'Ropavejero / fierro viejo',    'ic_tipo_ropavejero'),
+ ('limpieza',    'Productos de limpieza',        'ic_tipo_limpieza'),
+ ('basura',      'Recolector de basura',         'ic_tipo_basura'),
+ ('comida',      'Comida y antojitos',           'ic_tipo_comida'),
+ ('fruta_verdura','Frutas y verduras',           'ic_tipo_fruta_verdura'),
+ ('pan_dulces',  'Pan y dulces',                 'ic_tipo_pan_dulces'),
+ ('agua_gas',    'Agua y gas',                   'ic_tipo_agua_gas'),
+ ('afilador',    'Afilador y reparaciones',      'ic_tipo_afilador'),
+ ('plantas',     'Plantas y flores',             'ic_tipo_plantas'),
+ ('otro',        'Otro',                         'ic_tipo_otro');
+
+-- Categorias de producto: dependen del tipo de vendedor (3FN: no se repiten textos en producto).
+CREATE TABLE `categoria_producto` (
+  `id_categoria`     int NOT NULL AUTO_INCREMENT,
+  `id_tipo_vendedor` smallint NOT NULL,
+  `nombre`           varchar(50) NOT NULL,
+  PRIMARY KEY (`id_categoria`),
+  UNIQUE KEY `uq_categoria_tipo_nombre` (`id_tipo_vendedor`,`nombre`),
+  CONSTRAINT `fk_categoria_tipo` FOREIGN KEY (`id_tipo_vendedor`) REFERENCES `tipo_vendedor` (`id_tipo_vendedor`)
+) ENGINE=InnoDB;
+INSERT INTO `categoria_producto` (`id_tipo_vendedor`,`nombre`)
+SELECT t.id_tipo_vendedor, c.nombre FROM tipo_vendedor t JOIN (
+  SELECT 'ropavejero' k,'Ropa y calzado' nombre UNION ALL SELECT 'ropavejero','Muebles y electrodomesticos'
+  UNION ALL SELECT 'ropavejero','Fierro y metales' UNION ALL SELECT 'ropavejero','Otros articulos'
+  UNION ALL SELECT 'limpieza','Detergentes' UNION ALL SELECT 'limpieza','Desinfectantes y cloro'
+  UNION ALL SELECT 'limpieza','Utensilios (escobas, trapeadores)' UNION ALL SELECT 'limpieza','Otros'
+  UNION ALL SELECT 'basura','Recoleccion domiciliaria' UNION ALL SELECT 'basura','Reciclables' UNION ALL SELECT 'basura','Otros'
+  UNION ALL SELECT 'comida','Comida preparada' UNION ALL SELECT 'comida','Bebidas' UNION ALL SELECT 'comida','Botanas y snacks' UNION ALL SELECT 'comida','Postres'
+  UNION ALL SELECT 'fruta_verdura','Frutas' UNION ALL SELECT 'fruta_verdura','Verduras' UNION ALL SELECT 'fruta_verdura','Otros'
+  UNION ALL SELECT 'pan_dulces','Pan' UNION ALL SELECT 'pan_dulces','Dulces' UNION ALL SELECT 'pan_dulces','Otros'
+  UNION ALL SELECT 'agua_gas','Agua' UNION ALL SELECT 'agua_gas','Gas' UNION ALL SELECT 'agua_gas','Otros'
+  UNION ALL SELECT 'afilador','Afilado' UNION ALL SELECT 'afilador','Reparaciones' UNION ALL SELECT 'afilador','Otros'
+  UNION ALL SELECT 'plantas','Plantas' UNION ALL SELECT 'plantas','Flores' UNION ALL SELECT 'plantas','Macetas y tierra'
+  UNION ALL SELECT 'otro','General'
+) c ON c.k = t.clave;
+
+-- ===================== USUARIOS =====================
+CREATE TABLE `usuario` (
+  `id_usuario`       int NOT NULL AUTO_INCREMENT,
+  `id_rol`           tinyint NOT NULL,
+  `id_estado_cuenta` tinyint NOT NULL DEFAULT 1,
+  `nombre`           varchar(60) NOT NULL,
+  `apellidos`        varchar(60) NOT NULL,
+  `correo`           varchar(100) NOT NULL,
+  `contrasena`       varchar(255) NOT NULL,
+  `telefono`         varchar(10) DEFAULT NULL,
+  `foto_perfil`      varchar(500) DEFAULT NULL,   -- URL https del almacenamiento de imagenes
+  `zona_horaria`     varchar(50) NOT NULL DEFAULT 'America/Mexico_City',
+  `fecha_creacion`   timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id_usuario`),
-  UNIQUE KEY `correo` (`correo`),
-  KEY `idx_usuarios_tipo` (`tipo`),
-  KEY `idx_usuarios_suspension` (`estado_cuenta`, `fin_suspension`),
-  CONSTRAINT `chk_usuarios_tipo` CHECK (`tipo` IN ('Vendedor','Cliente','Administrador')),
-  CONSTRAINT `chk_usuarios_estado` CHECK (`estado_cuenta` IN ('Activa','Suspendida indefinidamente','Suspendida temporalmente'))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+  UNIQUE KEY `uq_usuario_correo` (`correo`),
+  KEY `idx_usuario_orden` (`nombre`,`apellidos`,`id_usuario`),       -- listado alfabetico del admin
+  KEY `idx_usuario_rol` (`id_rol`),
+  KEY `idx_usuario_estado` (`id_estado_cuenta`),
+  CONSTRAINT `fk_usuario_rol`    FOREIGN KEY (`id_rol`) REFERENCES `rol` (`id_rol`),
+  CONSTRAINT `fk_usuario_estado` FOREIGN KEY (`id_estado_cuenta`) REFERENCES `estado_cuenta` (`id_estado_cuenta`)
+) ENGINE=InnoDB;
 
--- 2. Control de acceso (RF2.3b): intentos fallidos de login, 1 fila por usuario
--- Se crea junto con la cuenta. ultimo_intento / inicio_intentos son NULL cuando no hay intentos.
+-- Fin de suspension: solo existe si la cuenta esta suspendida temporalmente (evita NULLs en usuario)
+CREATE TABLE `suspension` (
+  `id_usuario` int NOT NULL,
+  `fin`        timestamp NOT NULL,
+  PRIMARY KEY (`id_usuario`),
+  KEY `idx_suspension_fin` (`fin`),
+  CONSTRAINT `fk_suspension_usuario` FOREIGN KEY (`id_usuario`) REFERENCES `usuario` (`id_usuario`) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
 CREATE TABLE `control_acceso` (
   `id_usuario`        int NOT NULL,
   `intentos_fallidos` int NOT NULL DEFAULT 0,
   `inicio_intentos`   timestamp NULL DEFAULT NULL,
   `ultimo_intento`    timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id_usuario`),
-  CONSTRAINT `fk_control_acceso_usuario` FOREIGN KEY (`id_usuario`) REFERENCES `usuarios` (`id_usuario`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+  CONSTRAINT `fk_control_acceso_usuario` FOREIGN KEY (`id_usuario`) REFERENCES `usuario` (`id_usuario`) ON DELETE CASCADE
+) ENGINE=InnoDB;
 
--- 3. Vendedor (datos propios del tipo Vendedor) ----------------
--- fecha_corte es DATE (dia calendario en ZH-N, America/Mexico_City): ultimo dia inclusive de la vigencia Premium.
--- fecha_corte solo puede tener valor si el plan es Premium.
-CREATE TABLE `vendedor` (
-  `id_vendedor` int NOT NULL,
-  `plan`        varchar(20) NOT NULL DEFAULT 'Gratuito',
-  `fecha_corte` date DEFAULT NULL,
-  `renovacion`  tinyint(1) NOT NULL DEFAULT 0,
-  PRIMARY KEY (`id_vendedor`),
-  KEY `idx_vendedor_plan` (`plan`),
-  CONSTRAINT `fk_vendedor_usuario` FOREIGN KEY (`id_vendedor`) REFERENCES `usuarios` (`id_usuario`) ON DELETE CASCADE,
-  CONSTRAINT `chk_vendedor_plan` CHECK (`plan` IN ('Gratuito','Premium')),
-  CONSTRAINT `chk_vendedor_corte` CHECK (`plan` = 'Premium' OR `fecha_corte` IS NULL)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- 4. Cliente (datos propios del tipo Cliente) ------------------
 CREATE TABLE `cliente` (
-  `id_cliente`  int NOT NULL,
-  `plan`        varchar(20) NOT NULL DEFAULT 'Gratuito',
-  `fecha_corte` date DEFAULT NULL,
-  `renovacion`  tinyint(1) NOT NULL DEFAULT 0,
+  `id_cliente`      int NOT NULL,
+  `notif_favoritos` tinyint(1) NOT NULL DEFAULT 0,   -- avisos de vendedores favoritos (gratis para todo cliente)
   PRIMARY KEY (`id_cliente`),
-  KEY `idx_cliente_plan` (`plan`),
-  CONSTRAINT `fk_cliente_usuario` FOREIGN KEY (`id_cliente`) REFERENCES `usuarios` (`id_usuario`) ON DELETE CASCADE,
-  CONSTRAINT `chk_cliente_plan` CHECK (`plan` IN ('Gratuito','Premium')),
-  CONSTRAINT `chk_cliente_corte` CHECK (`plan` = 'Premium' OR `fecha_corte` IS NULL)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+  CONSTRAINT `fk_cliente_usuario` FOREIGN KEY (`id_cliente`) REFERENCES `usuario` (`id_usuario`) ON DELETE CASCADE
+) ENGINE=InnoDB;
 
--- 5. Suscripcion = libro de pagos (compras y renovaciones) ------
--- Los cambios manuales del administrador NO generan fila aqui (van a historial_plan).
-CREATE TABLE `suscripcion` (
-  `id_suscripcion`     int NOT NULL AUTO_INCREMENT,
-  `id_usuario`         int NOT NULL,
-  `tipo`               varchar(20) NOT NULL DEFAULT 'Compra',
-  `estado_pago`        varchar(20) NOT NULL,
-  `suscrs_monto`       decimal(10,2) NOT NULL,
-  `moneda`             varchar(10) NOT NULL DEFAULT 'MXN',
+CREATE TABLE `vendedor` (
+  `id_vendedor`      int NOT NULL,
+  `id_tipo_vendedor` smallint NOT NULL,
+  PRIMARY KEY (`id_vendedor`),
+  KEY `idx_vendedor_tipo` (`id_tipo_vendedor`),
+  CONSTRAINT `fk_vendedor_usuario` FOREIGN KEY (`id_vendedor`) REFERENCES `usuario` (`id_usuario`) ON DELETE CASCADE,
+  CONSTRAINT `fk_vendedor_tipo` FOREIGN KEY (`id_tipo_vendedor`) REFERENCES `tipo_vendedor` (`id_tipo_vendedor`)
+) ENGINE=InnoDB;
+
+-- ===================== PREMIUM VITALICIO (vendedor) =====================
+-- Fila presente = vendedor Premium para siempre. Se crea al aprobar el pago de $50, o por el admin.
+-- id_pago NULL = otorgado manualmente por un administrador (ver historial_premium).
+CREATE TABLE `pago` (
+  `id_pago`            int NOT NULL AUTO_INCREMENT,
+  `id_vendedor`        int NOT NULL,
+  `id_estado_pago`     tinyint NOT NULL,
+  `monto`              decimal(10,2) NOT NULL,
+  `moneda`             char(3) NOT NULL DEFAULT 'MXN',
   `codigo_transaccion` varchar(100) DEFAULT NULL,
-  `fech_pago`          timestamp NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (`id_suscripcion`),
-  UNIQUE KEY `uq_codigo_transaccion` (`codigo_transaccion`),
-  KEY `idx_suscripcion_estado_fecha` (`estado_pago`, `fech_pago`),
-  KEY `fk_suscripcion_usuario` (`id_usuario`),
-  CONSTRAINT `fk_suscripcion_usuario` FOREIGN KEY (`id_usuario`) REFERENCES `usuarios` (`id_usuario`) ON DELETE CASCADE,
-  CONSTRAINT `chk_suscripcion_tipo` CHECK (`tipo` IN ('Compra','Renovacion')),
-  CONSTRAINT `chk_suscripcion_estado` CHECK (`estado_pago` IN ('Aprobado','Rechazado','Sin confirmar'))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+  `fecha_pago`         timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id_pago`),
+  UNIQUE KEY `uq_pago_codigo` (`codigo_transaccion`),
+  KEY `idx_pago_estado_fecha` (`id_estado_pago`,`fecha_pago`),
+  KEY `idx_pago_vendedor` (`id_vendedor`),
+  CONSTRAINT `fk_pago_vendedor` FOREIGN KEY (`id_vendedor`) REFERENCES `vendedor` (`id_vendedor`) ON DELETE CASCADE,
+  CONSTRAINT `fk_pago_estado`   FOREIGN KEY (`id_estado_pago`) REFERENCES `estado_pago` (`id_estado_pago`),
+  CONSTRAINT `chk_pago_monto`   CHECK (`monto` >= 0)
+) ENGINE=InnoDB;
 
--- 6. Sesion (token = SHA-256 del token entregado al cliente) ---
+CREATE TABLE `premium_vendedor` (
+  `id_vendedor`      int NOT NULL,
+  `id_pago`          int DEFAULT NULL,
+  `fecha_activacion` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id_vendedor`),
+  UNIQUE KEY `uq_premium_pago` (`id_pago`),
+  CONSTRAINT `fk_premium_vendedor` FOREIGN KEY (`id_vendedor`) REFERENCES `vendedor` (`id_vendedor`) ON DELETE CASCADE,
+  CONSTRAINT `fk_premium_pago` FOREIGN KEY (`id_pago`) REFERENCES `pago` (`id_pago`)
+) ENGINE=InnoDB;
+
+-- Cambios manuales del admin (otorgar / revocar premium)
+CREATE TABLE `historial_premium` (
+  `id_historial` int NOT NULL AUTO_INCREMENT,
+  `id_admin`     int NOT NULL,
+  `id_vendedor`  int NOT NULL,
+  `accion`       varchar(10) NOT NULL,
+  `fecha`        timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id_historial`),
+  KEY `idx_hist_admin` (`id_admin`),
+  KEY `idx_hist_vendedor` (`id_vendedor`),
+  CONSTRAINT `fk_hist_admin` FOREIGN KEY (`id_admin`) REFERENCES `usuario` (`id_usuario`) ON DELETE CASCADE,
+  CONSTRAINT `fk_hist_vendedor` FOREIGN KEY (`id_vendedor`) REFERENCES `vendedor` (`id_vendedor`) ON DELETE CASCADE,
+  CONSTRAINT `chk_hist_accion` CHECK (`accion` IN ('Otorgar','Revocar'))
+) ENGINE=InnoDB;
+
+-- ===================== SESIONES / SEGURIDAD =====================
 CREATE TABLE `sesion` (
   `id_sesion`        int NOT NULL AUTO_INCREMENT,
   `id_usuario`       int NOT NULL,
   `token`            varchar(255) NOT NULL,
-  `fech_hrs_login`   timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  `fecha_login`      timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `fecha_expiracion` timestamp NOT NULL,
   PRIMARY KEY (`id_sesion`),
-  UNIQUE KEY `token_unico` (`token`),
-  KEY `fk_sesion_usuario` (`id_usuario`),
+  UNIQUE KEY `uq_sesion_token` (`token`),
+  KEY `idx_sesion_usuario` (`id_usuario`),
   KEY `idx_sesion_expiracion` (`fecha_expiracion`),
-  CONSTRAINT `fk_sesion_usuario` FOREIGN KEY (`id_usuario`) REFERENCES `usuarios` (`id_usuario`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+  CONSTRAINT `fk_sesion_usuario` FOREIGN KEY (`id_usuario`) REFERENCES `usuario` (`id_usuario`) ON DELETE CASCADE
+) ENGINE=InnoDB;
 
--- 7. Recuperacion de contrasena (token = SHA-256) ---------------
 CREATE TABLE `recuperacion_pass` (
   `id_recuperacion`  int NOT NULL AUTO_INCREMENT,
   `id_usuario`       int NOT NULL,
   `token`            varchar(255) NOT NULL,
-  `fech_emision`     timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  `fecha_emision`    timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `fecha_expiracion` timestamp NOT NULL,
   `valido`           tinyint(1) NOT NULL DEFAULT 1,
   PRIMARY KEY (`id_recuperacion`),
-  UNIQUE KEY `token_unico` (`token`),
-  KEY `idx_recup_usuario_fecha` (`id_usuario`, `fech_emision`),
-  CONSTRAINT `fk_recup_usuario` FOREIGN KEY (`id_usuario`) REFERENCES `usuarios` (`id_usuario`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+  UNIQUE KEY `uq_recup_token` (`token`),
+  KEY `idx_recup_usuario_fecha` (`id_usuario`,`fecha_emision`),
+  CONSTRAINT `fk_recup_usuario` FOREIGN KEY (`id_usuario`) REFERENCES `usuario` (`id_usuario`) ON DELETE CASCADE
+) ENGINE=InnoDB;
 
--- 8. Historial de cambios manuales de plan hechos por el administrador (RF17d)
--- Antes: historial_rol con rol_anterior / rol_nuevo ('Vendedor Gratuito' -> 'Vendedor Premium').
--- El tipo de cuenta nunca cambia, solo el plan, y el tipo se obtiene de usuarios.
-CREATE TABLE `historial_plan` (
-  `id_historial`  int NOT NULL AUTO_INCREMENT,
-  `id_admin`      int NOT NULL,
-  `id_usuario`    int NOT NULL,
-  `plan_anterior` varchar(20) NOT NULL,
-  `plan_nuevo`    varchar(20) NOT NULL,
-  `fech_hrs`      timestamp NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (`id_historial`),
-  KEY `fk_historial_admin` (`id_admin`),
-  KEY `fk_historial_usuario` (`id_usuario`),
-  CONSTRAINT `fk_historial_admin` FOREIGN KEY (`id_admin`) REFERENCES `usuarios` (`id_usuario`) ON DELETE CASCADE,
-  CONSTRAINT `fk_historial_usuario` FOREIGN KEY (`id_usuario`) REFERENCES `usuarios` (`id_usuario`) ON DELETE CASCADE,
-  CONSTRAINT `chk_historial_plan_anterior` CHECK (`plan_anterior` IN ('Gratuito','Premium')),
-  CONSTRAINT `chk_historial_plan_nuevo` CHECK (`plan_nuevo` IN ('Gratuito','Premium'))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- 9. Registro de inicios de sesion exitosos (RF20a, retencion 12 meses)
--- Se elimino la columna rol: era una copia derivable de usuarios.
 CREATE TABLE `registro_login` (
   `id_registro` bigint NOT NULL AUTO_INCREMENT,
   `id_usuario`  int NOT NULL,
-  `fech_hrs`    timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `fecha`       timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id_registro`),
-  KEY `idx_registro_login_fecha` (`fech_hrs`),
-  KEY `fk_registro_login_usuario` (`id_usuario`),
-  CONSTRAINT `fk_registro_login_usuario` FOREIGN KEY (`id_usuario`) REFERENCES `usuarios` (`id_usuario`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+  KEY `idx_login_fecha` (`fecha`),
+  KEY `idx_login_usuario` (`id_usuario`),
+  CONSTRAINT `fk_login_usuario` FOREIGN KEY (`id_usuario`) REFERENCES `usuario` (`id_usuario`) ON DELETE CASCADE
+) ENGINE=InnoDB;
 
--- 10. Catalogo (pertenece a un vendedor) -----------------------
-CREATE TABLE `catalogo` (
-  `id_catalogo`   int NOT NULL AUTO_INCREMENT,
-  `id_vendedor`   int NOT NULL,
-  `nombre`        varchar(50) NOT NULL,
-  `estado`        varchar(20) NOT NULL DEFAULT 'Visible',
-  `fech_creacion` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (`id_catalogo`),
-  UNIQUE KEY `uq_catalogo_nombre` (`id_vendedor`, `nombre`),
-  CONSTRAINT `fk_catalogo_vendedor` FOREIGN KEY (`id_vendedor`) REFERENCES `vendedor` (`id_vendedor`) ON DELETE CASCADE,
-  CONSTRAINT `chk_catalogo_estado` CHECK (`estado` IN ('Visible','Oculto'))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- 11. Producto --------------------------------------------------
-CREATE TABLE `producto` (
-  `id_producto`   int NOT NULL AUTO_INCREMENT,
-  `id_catalogo`   int NOT NULL,
-  `nombre`        varchar(60) NOT NULL,
-  `descripcion`   varchar(300) NOT NULL,
-  `precio`        decimal(10,2) NOT NULL,
-  `imagen`        text,
-  `estado`        varchar(20) NOT NULL DEFAULT 'Visible',
-  `categoria`     varchar(50) NOT NULL,
-  `fech_creacion` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (`id_producto`),
-  KEY `idx_producto_catalogo_fecha` (`id_catalogo`, `fech_creacion`),
-  CONSTRAINT `fk_producto_catalogo` FOREIGN KEY (`id_catalogo`) REFERENCES `catalogo` (`id_catalogo`) ON DELETE CASCADE,
-  CONSTRAINT `chk_producto_estado` CHECK (`estado` IN ('Visible','Oculto')),
-  CONSTRAINT `chk_producto_categoria` CHECK (`categoria` IN ('Comida preparada','Bebidas','Postres y dulces','Frutas y verduras','Botanas y snacks','Otros'))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- 12. Ruta (una por dia por vendedor, RF14.1d) -----------------
-CREATE TABLE `ruta` (
-  `id_ruta`     int NOT NULL AUTO_INCREMENT,
-  `id_vendedor` int NOT NULL,
-  `estado`      varchar(20) NOT NULL DEFAULT 'Activa',
-  `dia_semana`  varchar(20) NOT NULL,
-  PRIMARY KEY (`id_ruta`),
-  UNIQUE KEY `uq_ruta_dia` (`id_vendedor`, `dia_semana`),
-  CONSTRAINT `fk_ruta_vendedor` FOREIGN KEY (`id_vendedor`) REFERENCES `vendedor` (`id_vendedor`) ON DELETE CASCADE,
-  CONSTRAINT `chk_ruta_estado` CHECK (`estado` IN ('Activa','Inactiva')),
-  CONSTRAINT `chk_ruta_dia` CHECK (`dia_semana` IN ('Lunes','Martes','Miercoles','Jueves','Viernes','Sabado','Domingo'))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- 13. Waypoint --------------------------------------------------
-CREATE TABLE `waypoint` (
-  `id_waypoint` int NOT NULL AUTO_INCREMENT,
-  `id_ruta`     int NOT NULL,
-  `orden`       int NOT NULL,
-  `latitud`     double NOT NULL,
-  `longitud`    double NOT NULL,
-  PRIMARY KEY (`id_waypoint`),
-  UNIQUE KEY `uq_waypoint_orden` (`id_ruta`, `orden`),
-  CONSTRAINT `fk_waypoint_ruta` FOREIGN KEY (`id_ruta`) REFERENCES `ruta` (`id_ruta`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- 14. Ubicacion del vendedor (solo la ultima, RF6.2b) ----------
--- Relacion 1 a 1 con vendedor: id_vendedor es la PK (antes: id_ubicacion + UNIQUE id_vendedor).
--- El UPSERT "INSERT ... ON DUPLICATE KEY UPDATE" sigue funcionando igual.
-CREATE TABLE `ubi_vendedor` (
-  `id_vendedor`          int NOT NULL,
-  `latitud`              double NOT NULL,
-  `longitud`             double NOT NULL,
-  `disponibilidad`       varchar(20) NOT NULL DEFAULT 'Fuera de ruta',
-  `ultima_actualizacion` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  PRIMARY KEY (`id_vendedor`),
-  KEY `idx_ubi_disponibilidad` (`disponibilidad`, `ultima_actualizacion`),
-  KEY `idx_ubi_cercanos` (`disponibilidad`, `ultima_actualizacion`, `latitud`, `longitud`),
-  CONSTRAINT `fk_ubicacion_vendedor` FOREIGN KEY (`id_vendedor`) REFERENCES `vendedor` (`id_vendedor`) ON DELETE CASCADE,
-  CONSTRAINT `chk_ubi_disponibilidad` CHECK (`disponibilidad` IN ('En ruta','Fuera de ruta'))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- 15. Favorito: cliente -> vendedor (maximo 5 por cliente se valida en la API, RF9.1c)
-CREATE TABLE `favorito` (
-  `id_favorito` int NOT NULL AUTO_INCREMENT,
-  `id_cliente`  int NOT NULL,
-  `id_vendedor` int NOT NULL,
-  PRIMARY KEY (`id_favorito`),
-  UNIQUE KEY `uq_favorito` (`id_cliente`, `id_vendedor`),
-  KEY `fk_favorito_vendedor` (`id_vendedor`),
-  CONSTRAINT `fk_favorito_cliente` FOREIGN KEY (`id_cliente`) REFERENCES `cliente` (`id_cliente`) ON DELETE CASCADE,
-  CONSTRAINT `fk_favorito_vendedor` FOREIGN KEY (`id_vendedor`) REFERENCES `vendedor` (`id_vendedor`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- 16. Reporte entre usuarios (emisor y reportado son de tipo opuesto; se valida en la API)
--- Ambos apuntan a usuarios porque pueden ser vendedor o cliente. El tipo del emisor se obtiene con JOIN a usuarios.
-CREATE TABLE `reporte` (
-  `id_reporte`   int NOT NULL AUTO_INCREMENT,
-  `id_emisor`    int NOT NULL,
-  `id_reportado` int NOT NULL,
-  `motivo`       varchar(500) NOT NULL,
-  `fech_hrs`     timestamp NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (`id_reporte`),
-  KEY `idx_reporte_fecha` (`fech_hrs`, `id_reporte`),
-  KEY `idx_reporte_par` (`id_emisor`, `id_reportado`, `fech_hrs`),
-  KEY `fk_reporte_reportado` (`id_reportado`),
-  CONSTRAINT `fk_reporte_emisor` FOREIGN KEY (`id_emisor`) REFERENCES `usuarios` (`id_usuario`) ON DELETE CASCADE,
-  CONSTRAINT `fk_reporte_reportado` FOREIGN KEY (`id_reportado`) REFERENCES `usuarios` (`id_usuario`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- 17. Solicitudes de ayuda al equipo Tamalon (distintas de reportes entre usuarios)
--- Se elimino rol_emisor: era una copia derivable de usuarios.
-CREATE TABLE `solicitudes_soporte` (
-  `id_solicitud`   int NOT NULL AUTO_INCREMENT,
-  `id_usuario`     int NOT NULL,
-  `categoria`      varchar(20) NOT NULL,
-  `asunto`         varchar(120) NOT NULL,
-  `descripcion`    varchar(1000) NOT NULL,
-  `estado`         varchar(20) NOT NULL DEFAULT 'pendiente',
-  `fecha_creacion` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (`id_solicitud`),
-  KEY `idx_solicitud_soporte_usuario_fecha` (`id_usuario`, `fecha_creacion`),
-  CONSTRAINT `fk_solicitud_soporte_usuario` FOREIGN KEY (`id_usuario`) REFERENCES `usuarios` (`id_usuario`) ON DELETE CASCADE,
-  CONSTRAINT `chk_solicitud_soporte_categoria` CHECK (`categoria` IN ('queja','peticion','sugerencia','tecnico','otro')),
-  CONSTRAINT `chk_solicitud_soporte_estado` CHECK (`estado` IN ('pendiente','en_revision','atendida'))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- 18. Mensajes enviados desde el formulario publico de contacto de la landing.
-CREATE TABLE `mensaje_contacto` (
-  `id_mensaje`      int NOT NULL AUTO_INCREMENT,
-  `nombre`          varchar(100) NOT NULL,
-  `correo`          varchar(100) NOT NULL,
-  `mensaje`         varchar(1000) NOT NULL,
-  `fecha_creacion`  timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (`id_mensaje`),
-  KEY `idx_mensaje_contacto_fecha` (`fecha_creacion`, `id_mensaje`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- 19. Dispositivos para push (RF9.2 / RF9.3) --------------------
 CREATE TABLE `dispositivo` (
   `id_dispositivo` int NOT NULL AUTO_INCREMENT,
   `id_usuario`     int NOT NULL,
   `token_push`     varchar(255) NOT NULL,
   `plataforma`     varchar(20) DEFAULT NULL,
-  `fech_registro`  timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  `fecha_registro` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id_dispositivo`),
   UNIQUE KEY `uq_token_push` (`token_push`),
-  KEY `fk_dispositivo_usuario` (`id_usuario`),
-  CONSTRAINT `fk_dispositivo_usuario` FOREIGN KEY (`id_usuario`) REFERENCES `usuarios` (`id_usuario`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+  KEY `idx_dispositivo_usuario` (`id_usuario`),
+  CONSTRAINT `fk_dispositivo_usuario` FOREIGN KEY (`id_usuario`) REFERENCES `usuario` (`id_usuario`) ON DELETE CASCADE
+) ENGINE=InnoDB;
 
--- 20. Control de frecuencia de notificaciones (max 1 cada 30 min)
+-- ===================== CATALOGO / PRODUCTO =====================
+CREATE TABLE `catalogo` (
+  `id_catalogo`    int NOT NULL AUTO_INCREMENT,
+  `id_vendedor`    int NOT NULL,
+  `nombre`         varchar(50) NOT NULL,
+  `visible`        tinyint(1) NOT NULL DEFAULT 1,
+  `fecha_creacion` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id_catalogo`),
+  UNIQUE KEY `uq_catalogo_nombre` (`id_vendedor`,`nombre`),
+  CONSTRAINT `fk_catalogo_vendedor` FOREIGN KEY (`id_vendedor`) REFERENCES `vendedor` (`id_vendedor`) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE `producto` (
+  `id_producto`    int NOT NULL AUTO_INCREMENT,
+  `id_catalogo`    int NOT NULL,
+  `id_categoria`   int NOT NULL,
+  `nombre`         varchar(60) NOT NULL,
+  `descripcion`    varchar(300) NOT NULL,
+  `precio`         decimal(10,2) NOT NULL,
+  `imagen`         varchar(500) DEFAULT NULL,   -- URL https
+  `visible`        tinyint(1) NOT NULL DEFAULT 1,
+  `fecha_creacion` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id_producto`),
+  KEY `idx_producto_catalogo_fecha` (`id_catalogo`,`fecha_creacion`),
+  KEY `idx_producto_categoria` (`id_categoria`),
+  CONSTRAINT `fk_producto_catalogo`  FOREIGN KEY (`id_catalogo`)  REFERENCES `catalogo` (`id_catalogo`) ON DELETE CASCADE,
+  CONSTRAINT `fk_producto_categoria` FOREIGN KEY (`id_categoria`) REFERENCES `categoria_producto` (`id_categoria`),
+  CONSTRAINT `chk_producto_precio` CHECK (`precio` > 0)
+) ENGINE=InnoDB;
+
+-- ===================== RUTAS =====================
+CREATE TABLE `ruta` (
+  `id_ruta`     int NOT NULL AUTO_INCREMENT,
+  `id_vendedor` int NOT NULL,
+  `id_dia`      tinyint NOT NULL,
+  `nombre`      varchar(50) NOT NULL,
+  `hora_inicio` time NOT NULL,
+  `hora_fin`    time NOT NULL,
+  `activa`      tinyint(1) NOT NULL DEFAULT 1,      -- API: estado 'Activa' / 'Inactiva'
+  PRIMARY KEY (`id_ruta`),
+  UNIQUE KEY `uq_ruta_dia` (`id_vendedor`,`id_dia`),   -- 1 ruta por dia: 5 rutas = 5 dias distintos
+  CONSTRAINT `fk_ruta_vendedor` FOREIGN KEY (`id_vendedor`) REFERENCES `vendedor` (`id_vendedor`) ON DELETE CASCADE,
+  CONSTRAINT `fk_ruta_dia` FOREIGN KEY (`id_dia`) REFERENCES `dia_semana` (`id_dia`),
+  CONSTRAINT `chk_ruta_horas` CHECK (`hora_fin` > `hora_inicio`)
+) ENGINE=InnoDB;
+
+CREATE TABLE `waypoint` (
+  `id_waypoint` int NOT NULL AUTO_INCREMENT,
+  `id_ruta`     int NOT NULL,
+  `orden`       int NOT NULL,
+  `latitud`     decimal(9,6) NOT NULL,
+  `longitud`    decimal(9,6) NOT NULL,
+  PRIMARY KEY (`id_waypoint`),
+  UNIQUE KEY `uq_waypoint_orden` (`id_ruta`,`orden`),
+  CONSTRAINT `fk_waypoint_ruta` FOREIGN KEY (`id_ruta`) REFERENCES `ruta` (`id_ruta`) ON DELETE CASCADE,
+  CONSTRAINT `chk_waypoint_lat` CHECK (`latitud` BETWEEN -90 AND 90),
+  CONSTRAINT `chk_waypoint_lng` CHECK (`longitud` BETWEEN -180 AND 180)
+) ENGINE=InnoDB;
+
+-- ===================== UBICACION (GPS nativo de Android) =====================
+-- Ultimo punto conocido (1 fila por vendedor). Es lo que consultan los clientes.
+CREATE TABLE `ubicacion_actual` (
+  `id_vendedor`  int NOT NULL,
+  `latitud`      decimal(9,6) NOT NULL,
+  `longitud`     decimal(9,6) NOT NULL,
+  `precision_m`  float DEFAULT NULL,
+  `actualizado`  timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id_vendedor`),
+  KEY `idx_ubi_cercanos` (`actualizado`,`latitud`,`longitud`),
+  CONSTRAINT `fk_ubi_vendedor` FOREIGN KEY (`id_vendedor`) REFERENCES `vendedor` (`id_vendedor`) ON DELETE CASCADE,
+  CONSTRAINT `chk_ubi_lat` CHECK (`latitud` BETWEEN -90 AND 90),
+  CONSTRAINT `chk_ubi_lng` CHECK (`longitud` BETWEEN -180 AND 180)
+) ENGINE=InnoDB;
+
+-- Jornada = turno de trabajo. "En ruta" = existe una jornada con fin IS NULL (ya no se guarda
+-- un texto 'En ruta/Fuera de ruta': es un dato derivable). Una sola jornada abierta por vendedor.
+CREATE TABLE `jornada` (
+  `id_jornada`  bigint NOT NULL AUTO_INCREMENT,
+  `id_vendedor` int NOT NULL,
+  `id_ruta`     int DEFAULT NULL,                   -- ruta elegida al iniciar (NULL = recorrido libre)
+  `inicio`      timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `fin`         timestamp NULL DEFAULT NULL,
+  `km`          decimal(7,2) DEFAULT NULL,          -- resumen calculado al cerrar; se conserva aunque se purgue ubicacion_historial
+  `abierta_uq`  int GENERATED ALWAYS AS (IF(`fin` IS NULL, `id_vendedor`, NULL)) VIRTUAL,
+  PRIMARY KEY (`id_jornada`),
+  UNIQUE KEY `uq_jornada_abierta` (`abierta_uq`),     -- impide 2 jornadas abiertas del mismo vendedor
+  KEY `idx_jornada_vendedor_inicio` (`id_vendedor`,`inicio`),
+  KEY `idx_jornada_ruta` (`id_ruta`),
+  CONSTRAINT `fk_jornada_vendedor` FOREIGN KEY (`id_vendedor`) REFERENCES `vendedor` (`id_vendedor`) ON DELETE CASCADE,
+  CONSTRAINT `fk_jornada_ruta` FOREIGN KEY (`id_ruta`) REFERENCES `ruta` (`id_ruta`) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+-- Encuentros: clientes REGISTRADOS que se acercaron a un vendedor durante una jornada.
+-- Solo se guarda la distancia MINIMA (no la ubicacion del cliente). Alimenta 'que ruta conviene mas'.
+-- Niveles (acumulativos): vio <= 3000 m, cerca <= 300 m, muy cerca <= 100 m (se calculan al consultar).
+CREATE TABLE `encuentro_cliente` (
+  `id_jornada`      bigint NOT NULL,
+  `id_cliente`      int NOT NULL,
+  `distancia_min_m` smallint unsigned NOT NULL,
+  `primera_vez`     timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `ultima_vez`      timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id_jornada`,`id_cliente`),
+  KEY `idx_encuentro_cliente` (`id_cliente`),
+  KEY `idx_encuentro_primera` (`primera_vez`),
+  CONSTRAINT `fk_encuentro_jornada` FOREIGN KEY (`id_jornada`) REFERENCES `jornada` (`id_jornada`) ON DELETE CASCADE,
+  CONSTRAINT `fk_encuentro_cliente` FOREIGN KEY (`id_cliente`) REFERENCES `cliente` (`id_cliente`) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- Puntos GPS de cada jornada (solo se guardan si el vendedor se movio >= 25 m o pasaron 60 s).
+-- Retencion sugerida: 90 dias (job nocturno). Alimenta km recorridos, zonas y horas activas.
+CREATE TABLE `ubicacion_historial` (
+  `id_punto`    bigint NOT NULL AUTO_INCREMENT,
+  `id_jornada`  bigint NOT NULL,
+  `latitud`     decimal(9,6) NOT NULL,
+  `longitud`    decimal(9,6) NOT NULL,
+  `registrado`  timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id_punto`),
+  KEY `idx_hist_jornada_tiempo` (`id_jornada`,`registrado`),
+  KEY `idx_hist_registrado` (`registrado`),
+  CONSTRAINT `fk_histubi_jornada` FOREIGN KEY (`id_jornada`) REFERENCES `jornada` (`id_jornada`) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- ===================== INTERACCIONES (alimentan estadisticas) =====================
+CREATE TABLE `tipo_evento` (
+  `id_tipo_evento` tinyint NOT NULL,
+  `clave`          varchar(30) NOT NULL,
+  PRIMARY KEY (`id_tipo_evento`),
+  UNIQUE KEY `uq_tipo_evento_clave` (`clave`)
+) ENGINE=InnoDB;
+INSERT INTO `tipo_evento` VALUES (1,'vista_perfil'),(2,'vista_catalogo'),(3,'vista_producto'),(4,'favorito_agregado'),(5,'favorito_quitado');
+
+-- id_cliente NULL = visita anonima. Para zonas se usa lat/lng del CLIENTE redondeado a 3 decimales (~110 m).
+CREATE TABLE `evento_vendedor` (
+  `id_evento`      bigint NOT NULL AUTO_INCREMENT,
+  `id_vendedor`    int NOT NULL,
+  `id_tipo_evento` tinyint NOT NULL,
+  `id_cliente`     int DEFAULT NULL,
+  `id_producto`    int DEFAULT NULL,
+  `fecha`          timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id_evento`),
+  KEY `idx_evento_vendedor_fecha` (`id_vendedor`,`id_tipo_evento`,`fecha`),
+  KEY `idx_evento_producto` (`id_producto`),
+  CONSTRAINT `fk_evento_vendedor` FOREIGN KEY (`id_vendedor`) REFERENCES `vendedor` (`id_vendedor`) ON DELETE CASCADE,
+  CONSTRAINT `fk_evento_tipo` FOREIGN KEY (`id_tipo_evento`) REFERENCES `tipo_evento` (`id_tipo_evento`),
+  CONSTRAINT `fk_evento_cliente` FOREIGN KEY (`id_cliente`) REFERENCES `cliente` (`id_cliente`) ON DELETE SET NULL,
+  CONSTRAINT `fk_evento_producto` FOREIGN KEY (`id_producto`) REFERENCES `producto` (`id_producto`) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+CREATE TABLE `favorito` (
+  `id_favorito` int NOT NULL AUTO_INCREMENT,
+  `id_cliente`  int NOT NULL,
+  `id_vendedor` int NOT NULL,
+  `fecha`       timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id_favorito`),
+  UNIQUE KEY `uq_favorito` (`id_cliente`,`id_vendedor`),
+  KEY `idx_favorito_vendedor` (`id_vendedor`),
+  CONSTRAINT `fk_favorito_cliente`  FOREIGN KEY (`id_cliente`)  REFERENCES `cliente` (`id_cliente`) ON DELETE CASCADE,
+  CONSTRAINT `fk_favorito_vendedor` FOREIGN KEY (`id_vendedor`) REFERENCES `vendedor` (`id_vendedor`) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
 CREATE TABLE `notificacion_enviada` (
   `id_notificacion` bigint NOT NULL AUTO_INCREMENT,
   `id_cliente`      int NOT NULL,
   `id_vendedor`     int NOT NULL,
   `tipo`            varchar(20) NOT NULL,
-  `fech_hrs`        timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `fecha`           timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id_notificacion`),
-  KEY `idx_notif_par` (`id_cliente`, `id_vendedor`, `tipo`, `fech_hrs`),
-  KEY `fk_notif_vendedor` (`id_vendedor`),
-  CONSTRAINT `fk_notif_cliente` FOREIGN KEY (`id_cliente`) REFERENCES `cliente` (`id_cliente`) ON DELETE CASCADE,
+  KEY `idx_notif_par` (`id_cliente`,`id_vendedor`,`tipo`,`fecha`),
+  KEY `idx_notif_vendedor` (`id_vendedor`),
+  CONSTRAINT `fk_notif_cliente`  FOREIGN KEY (`id_cliente`)  REFERENCES `cliente` (`id_cliente`) ON DELETE CASCADE,
   CONSTRAINT `fk_notif_vendedor` FOREIGN KEY (`id_vendedor`) REFERENCES `vendedor` (`id_vendedor`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB;
+
+-- ===================== MODERACION Y SOPORTE =====================
+CREATE TABLE `reporte` (
+  `id_reporte`   int NOT NULL AUTO_INCREMENT,
+  `id_emisor`    int NOT NULL,
+  `id_reportado` int NOT NULL,
+  `motivo`       varchar(500) NOT NULL,
+  `fecha`        timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id_reporte`),
+  KEY `idx_reporte_fecha` (`fecha`,`id_reporte`),
+  KEY `idx_reporte_par` (`id_emisor`,`id_reportado`,`fecha`),
+  KEY `idx_reporte_reportado` (`id_reportado`),
+  CONSTRAINT `fk_reporte_emisor` FOREIGN KEY (`id_emisor`) REFERENCES `usuario` (`id_usuario`) ON DELETE CASCADE,
+  CONSTRAINT `fk_reporte_reportado` FOREIGN KEY (`id_reportado`) REFERENCES `usuario` (`id_usuario`) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE `categoria_soporte` (
+  `id_categoria_soporte` tinyint NOT NULL,
+  `clave`                varchar(20) NOT NULL,
+  PRIMARY KEY (`id_categoria_soporte`),
+  UNIQUE KEY `uq_cat_soporte_clave` (`clave`)
+) ENGINE=InnoDB;
+INSERT INTO `categoria_soporte` VALUES (1,'queja'),(2,'peticion'),(3,'sugerencia'),(4,'tecnico'),(5,'otro');
+
+CREATE TABLE `estado_soporte` (
+  `id_estado_soporte` tinyint NOT NULL,
+  `clave`             varchar(20) NOT NULL,
+  PRIMARY KEY (`id_estado_soporte`),
+  UNIQUE KEY `uq_estado_soporte_clave` (`clave`)
+) ENGINE=InnoDB;
+INSERT INTO `estado_soporte` VALUES (1,'pendiente'),(2,'en_revision'),(3,'atendida');
+
+CREATE TABLE `solicitud_soporte` (
+  `id_solicitud`         int NOT NULL AUTO_INCREMENT,
+  `id_usuario`           int NOT NULL,
+  `id_categoria_soporte` tinyint NOT NULL,
+  `id_estado_soporte`    tinyint NOT NULL DEFAULT 1,
+  `asunto`               varchar(120) NOT NULL,
+  `descripcion`          varchar(1000) NOT NULL,
+  `fecha_creacion`       timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id_solicitud`),
+  KEY `idx_solicitud_usuario_fecha` (`id_usuario`,`fecha_creacion`),
+  CONSTRAINT `fk_solicitud_usuario`   FOREIGN KEY (`id_usuario`) REFERENCES `usuario` (`id_usuario`) ON DELETE CASCADE,
+  CONSTRAINT `fk_solicitud_categoria` FOREIGN KEY (`id_categoria_soporte`) REFERENCES `categoria_soporte` (`id_categoria_soporte`),
+  CONSTRAINT `fk_solicitud_estado`    FOREIGN KEY (`id_estado_soporte`) REFERENCES `estado_soporte` (`id_estado_soporte`)
+) ENGINE=InnoDB;
+
+CREATE TABLE `mensaje_contacto` (
+  `id_mensaje`     int NOT NULL AUTO_INCREMENT,
+  `nombre`         varchar(100) NOT NULL,
+  `correo`         varchar(100) NOT NULL,
+  `mensaje`        varchar(1000) NOT NULL,
+  `fecha_creacion` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id_mensaje`),
+  KEY `idx_mensaje_fecha` (`fecha_creacion`,`id_mensaje`)
+) ENGINE=InnoDB;
 
 SET FOREIGN_KEY_CHECKS = @OLD_FOREIGN_KEY_CHECKS;
 
--- 21. Vista de compatibilidad (SOLO LECTURA) --------------------
--- Une usuarios con vendedor / cliente y recompone el antiguo campo "rol" ('Vendedor Premium', etc.)
--- para que las lecturas existentes sigan devolviendo el mismo texto al frontend y a Android.
--- NUNCA escribir (INSERT/UPDATE) a traves de la vista: escribir en usuarios, vendedor o cliente.
--- Para el Administrador: plan, fecha_corte = NULL y rol = 'Administrador'.
+-- ===================== VISTA DE LECTURA (comodidad, NO se escribe) =====================
+-- es_premium se DERIVA de premium_vendedor; asi nunca se desincroniza.
 CREATE OR REPLACE VIEW `vw_usuario` AS
-SELECT
-  u.`id_usuario`,
-  u.`nombre_completo`,
-  u.`contrasena`,
-  u.`correo`,
-  u.`telefono`,
-  u.`foto_perfil`,
-  u.`tipo`,
-  u.`estado_cuenta`,
-  u.`zona_horaria`,
-  u.`fecha_creacion`,
-  u.`fin_suspension`,
-  COALESCE(v.`plan`, c.`plan`)               AS `plan`,
-  COALESCE(v.`fecha_corte`, c.`fecha_corte`) AS `fecha_corte`,
-  COALESCE(v.`renovacion`, c.`renovacion`, 0) AS `renovacion`,
-  CASE WHEN u.`tipo` = 'Administrador' THEN 'Administrador'
-       ELSE CONCAT(u.`tipo`, ' ', COALESCE(v.`plan`, c.`plan`)) END AS `rol`
-FROM `usuarios` u
-LEFT JOIN `vendedor` v ON v.`id_vendedor` = u.`id_usuario`
-LEFT JOIN `cliente`  c ON c.`id_cliente`  = u.`id_usuario`;
+SELECT u.id_usuario,
+       CONCAT(u.nombre,' ',u.apellidos) AS nombre_completo,
+       u.nombre, u.apellidos, u.correo, u.contrasena, u.telefono, u.foto_perfil, u.zona_horaria, u.fecha_creacion,
+       r.nombre  AS rol,
+       ec.nombre AS estado_cuenta,
+       s.fin     AS fin_suspension,
+       v.id_tipo_vendedor,
+       tv.clave  AS tipo_vendedor,
+       tv.icono  AS icono_vendedor,
+       (pv.id_vendedor IS NOT NULL) AS es_premium,
+       pv.fecha_activacion AS premium_desde,
+       CASE WHEN r.id_rol = 2 THEN IF(pv.id_vendedor IS NOT NULL,'Premium','Gratuito') END AS plan,
+       c.notif_favoritos
+FROM usuario u
+JOIN rol r ON r.id_rol = u.id_rol
+JOIN estado_cuenta ec ON ec.id_estado_cuenta = u.id_estado_cuenta
+LEFT JOIN suspension s ON s.id_usuario = u.id_usuario
+LEFT JOIN vendedor v ON v.id_vendedor = u.id_usuario
+LEFT JOIN tipo_vendedor tv ON tv.id_tipo_vendedor = v.id_tipo_vendedor
+LEFT JOIN premium_vendedor pv ON pv.id_vendedor = u.id_usuario
+LEFT JOIN cliente c ON c.id_cliente = u.id_usuario;

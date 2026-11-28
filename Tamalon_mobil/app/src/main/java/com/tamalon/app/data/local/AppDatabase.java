@@ -34,7 +34,7 @@ import com.tamalon.app.model.*;
         Favorito.class,
         Ruta.class
     },
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 public abstract class AppDatabase extends RoomDatabase {
@@ -135,6 +135,15 @@ public abstract class AppDatabase extends RoomDatabase {
         }
     };
 
+    // v7: se elimina la columna es_premium de Usuario (el plan ya indica el premium).
+    // El esquema de tablas coincide con el de la v6 original, por eso no hay SQL que ejecutar.
+    private static final Migration MIGRATION_6_7 = new Migration(6, 7) {
+        @Override
+        public void migrate(SupportSQLiteDatabase database) {
+            // sin cambios de esquema
+        }
+    };
+
     public abstract UsuarioDao      usuarioDao();
     public abstract VendedorDao     vendedorDao();
     public abstract ClienteDao      clienteDao();
@@ -154,7 +163,7 @@ public abstract class AppDatabase extends RoomDatabase {
                             context.getApplicationContext(),
                             AppDatabase.class,
                             DB_NAME
-                    ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).build();
+                    ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7).build();
                 }
             }
         }

@@ -26,7 +26,7 @@ import retrofit2.Response;
 
 /**
  * Utilidad para comprimir, muestrear, corregir orientación EXIF y subir imágenes
- * mediante multipart/form-data al backend REST.
+ * mediante multipart/form-data al backend REST (Tamalon v2).
  */
 public class ImagenUploader {
 
@@ -41,8 +41,9 @@ public class ImagenUploader {
             return;
         }
 
+        File compressedFile = null;
         try {
-            File compressedFile = procesarYComprimirImagen(context, uri);
+            compressedFile = procesarYComprimirImagen(context, uri);
             if (compressedFile == null || !compressedFile.exists()) {
                 callback.onError(context.getString(R.string.image_upload_error));
                 return;
@@ -52,10 +53,12 @@ public class ImagenUploader {
             MultipartBody.Part body = MultipartBody.Part.createFormData("imagen", compressedFile.getName(), requestFile);
             RequestBody destinoBody = RequestBody.create(destino, MediaType.parse("text/plain"));
 
+            final File fileToDelete = compressedFile;
             ApiService apiService = ApiClient.getApiService(context);
             apiService.subirImagen(body, destinoBody).enqueue(new Callback<ImagenUploadResponse>() {
                 @Override
                 public void onResponse(@NonNull Call<ImagenUploadResponse> call, @NonNull Response<ImagenUploadResponse> response) {
+                    try { fileToDelete.delete(); } catch (Exception ignored) {}
                     if (response.isSuccessful() && response.body() != null && response.body().url != null) {
                         callback.onSuccess(response.body().url);
                     } else {
@@ -76,11 +79,15 @@ public class ImagenUploader {
 
                 @Override
                 public void onFailure(@NonNull Call<ImagenUploadResponse> call, @NonNull Throwable t) {
+                    try { fileToDelete.delete(); } catch (Exception ignored) {}
                     callback.onError(context.getString(R.string.image_network_error));
                 }
             });
 
         } catch (Exception e) {
+            if (compressedFile != null) {
+                try { compressedFile.delete(); } catch (Exception ignored) {}
+            }
             callback.onError(context.getString(R.string.image_upload_error));
         }
     }
@@ -88,15 +95,15 @@ public class ImagenUploader {
     private static File procesarYComprimirImagen(Context context, Uri uri) throws Exception {
         int orientation = ExifInterface.ORIENTATION_NORMAL;
         try (InputStream in = context.getContentResolver().openInputStream(uri)) {
-            if (in != null) {
-                ExifInterface exif = new ExifInterface(in);
-                orientation = exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
-            }
+            if (in == null) throw new java.io.IOException("No se pudo abrir la imagen");
+            ExifInterface exif = new ExifInterface(in);
+            orientation = exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
         } catch (Exception ignored) {}
 
         BitmapFactory.Options boundsOpts = new BitmapFactory.Options();
         boundsOpts.inJustDecodeBounds = true;
         try (InputStream in = context.getContentResolver().openInputStream(uri)) {
+            if (in == null) throw new java.io.IOException("No se pudo abrir la imagen");
             BitmapFactory.decodeStream(in, null, boundsOpts);
         }
 
@@ -113,6 +120,7 @@ public class ImagenUploader {
         decodeOpts.inSampleSize = inSampleSize;
         Bitmap bitmap;
         try (InputStream in = context.getContentResolver().openInputStream(uri)) {
+            if (in == null) throw new java.io.IOException("No se pudo abrir la imagen");
             bitmap = BitmapFactory.decodeStream(in, null, decodeOpts);
         }
 

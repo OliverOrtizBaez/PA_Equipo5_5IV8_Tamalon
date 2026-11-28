@@ -9,8 +9,17 @@ public class UbicacionMiaRequest {
     @SerializedName("longitud")
     public double longitud;
 
+    @SerializedName("precision_m")
+    public Float precisionM;
+
     public UbicacionMiaRequest(double latitud, double longitud) {
         this.latitud = latitud;
         this.longitud = longitud;
+    }
+
+    public UbicacionMiaRequest(double latitud, double longitud, Float precisionM) {
+        this.latitud = latitud;
+        this.longitud = longitud;
+        this.precisionM = precisionM;
     }
 }

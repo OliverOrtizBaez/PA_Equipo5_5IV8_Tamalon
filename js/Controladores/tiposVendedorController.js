@@ -4,10 +4,10 @@ const { entero } = require('../utils/validaciones');
 
 const listarTipos = asyncHandler(async (_req, res) => {
   const [tipos] = await pool.query(
-    `SELECT id_tipo_vendedor, clave, nombre, icono
+    `SELECT id_tipo_vendedor, clave, nombre, icono AS icono_vendedor
        FROM tipo_vendedor WHERE activo = 1 ORDER BY id_tipo_vendedor`
   );
-  res.json({ tipos });
+  res.json(tipos);
 });
 
 const listarCategorias = asyncHandler(async (req, res) => {

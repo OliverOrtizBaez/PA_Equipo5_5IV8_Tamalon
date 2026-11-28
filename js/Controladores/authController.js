@@ -19,6 +19,16 @@ const registrar = asyncHandler(async (req, res) => {
   res.status(201).json({ mensaje: 'Cuenta creada', usuario: cuenta });
 });
 
+const registrarVendedor = asyncHandler(async (req, res) => {
+  const cuenta = await crearCuenta(req.body, C.TIPOS.VENDEDOR);
+  res.status(201).json({ mensaje: 'Cuenta creada', usuario: cuenta });
+});
+
+const registrarCliente = asyncHandler(async (req, res) => {
+  const cuenta = await crearCuenta(req.body, C.TIPOS.CLIENTE);
+  res.status(201).json({ mensaje: 'Cuenta creada', usuario: cuenta });
+});
+
 // El login real vive en sesionesService.iniciarSesion (lo comparte con el canal WebSocket /ws/auth).
 // El campo "token" ahora es un JWT, pero se sigue enviando como Bearer: los clientes no cambian.
 const login = asyncHandler(async (req, res) => {
@@ -111,5 +121,5 @@ const restablecerContrasena = asyncHandler(async (req, res) => {
 });
 
 module.exports = {
-  registrar, login, logout, solicitarRecuperacion, restablecerContrasena,
+  registrar, registrarVendedor, registrarCliente, login, logout, solicitarRecuperacion, restablecerContrasena,
 };
