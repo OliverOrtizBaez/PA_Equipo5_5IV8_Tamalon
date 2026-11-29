@@ -971,9 +971,16 @@ public class MapaActivity extends AppCompatActivity {
     private int obtenerIconoPorTipoVendedor(Integer idTipoVendedor) {
         if (idTipoVendedor == null) return R.drawable.ic_vendedor_mapa;
         switch (idTipoVendedor) {
-            case 1: return R.drawable.ic_vendedor_mapa;
-            case 2: return R.drawable.ic_list;
-            case 3: return R.drawable.ic_navigation;
+            case 1: return R.drawable.ic_tipo_ropavejero;
+            case 2: return R.drawable.ic_tipo_limpieza;
+            case 3: return R.drawable.ic_tipo_basura;
+            case 4: return R.drawable.ic_tipo_comida;
+            case 5: return R.drawable.ic_tipo_fruta_verdura;
+            case 6: return R.drawable.ic_tipo_pan_dulces;
+            case 7: return R.drawable.ic_tipo_agua_gas;
+            case 8: return R.drawable.ic_tipo_afilador;
+            case 9: return R.drawable.ic_tipo_plantas;
+            case 10: return R.drawable.ic_tipo_otro;
             default: return R.drawable.ic_vendedor_mapa;
         }
     }
