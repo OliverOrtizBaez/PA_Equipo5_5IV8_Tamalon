@@ -44,6 +44,8 @@
         <activity android:name=".ui.ProductoFormActivity" android:exported="false" />
         <activity android:name=".ui.RutasActivity" android:exported="false" />
         <activity android:name=".ui.EstadisticasActivity" android:exported="false" />
+        <activity android:name=".ui.ChatActivity" android:exported="false" />
+        <activity android:name=".ui.ChatBandejaActivity" android:exported="false" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

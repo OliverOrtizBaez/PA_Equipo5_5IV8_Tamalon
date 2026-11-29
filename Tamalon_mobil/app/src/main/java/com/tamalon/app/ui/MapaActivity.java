@@ -553,12 +553,8 @@ public class MapaActivity extends AppCompatActivity {
             if (marker == null) {
                 marker = new Marker(mapView);
                 marker.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM);
-                marker.setIcon(
-                        ContextCompat.getDrawable(
-                                this,
-                                R.drawable.ic_vendedor_mapa
-                        )
-                );
+                int iconoRes = obtenerIconoPorTipoVendedor(vendedor.idTipoVendedor);
+                marker.setIcon(ContextCompat.getDrawable(this, iconoRes));
                 final VendedorCercanoDto vFinal = vendedor;
                 marker.setOnMarkerClickListener((m, map) -> {
                     mostrarTarjetaVendedor(vFinal);
@@ -970,5 +966,15 @@ public class MapaActivity extends AppCompatActivity {
                 Toast.makeText(MapaActivity.this, err, Toast.LENGTH_LONG).show();
             }
         });
+    }
+
+    private int obtenerIconoPorTipoVendedor(Integer idTipoVendedor) {
+        if (idTipoVendedor == null) return R.drawable.ic_vendedor_mapa;
+        switch (idTipoVendedor) {
+            case 1: return R.drawable.ic_vendedor_mapa;
+            case 2: return R.drawable.ic_list;
+            case 3: return R.drawable.ic_navigation;
+            default: return R.drawable.ic_vendedor_mapa;
+        }
     }
 }

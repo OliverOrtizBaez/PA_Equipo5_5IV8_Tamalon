@@ -180,4 +180,31 @@ public interface ApiService {
             @Part MultipartBody.Part imagen,
             @Part("destino") RequestBody destino
     );
+
+    // Chat
+    @POST("api/chat/conversaciones")
+    Call<ChatConversacionIniciadaResponse> iniciarConversacion(@Body ChatConversacionRequest request);
+
+    @GET("api/chat/conversaciones")
+    Call<ChatBandejaResponse> obtenerConversaciones(
+            @Query("pagina") int pagina,
+            @Query("limite") int limite
+    );
+
+    @GET("api/chat/conversaciones/{id}/mensajes")
+    Call<ChatMensajesResponse> obtenerMensajesConversacion(
+            @Path("id") int idConversacion,
+            @Query("limite") int limite,
+            @Query("antes_de") Long antesDe,
+            @Query("despues_de") Long despuesDe
+    );
+
+    @POST("api/chat/conversaciones/{id}/mensajes")
+    Call<ChatEnviarMensajeResponse> enviarMensaje(
+            @Path("id") int idConversacion,
+            @Body ChatEnviarMensajeRequest request
+    );
+
+    @GET("api/chat/no-leidos")
+    Call<ChatNoLeidosResponse> obtenerNoLeidosChat();
 }

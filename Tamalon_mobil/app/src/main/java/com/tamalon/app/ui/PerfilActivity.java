@@ -39,6 +39,13 @@ public class PerfilActivity extends AppCompatActivity {
         findViewById(R.id.open_personal).setOnClickListener(v -> abrirSeccion("personal"));
         findViewById(R.id.open_preferences).setOnClickListener(v -> abrirSeccion("settings"));
         findViewById(R.id.open_support).setOnClickListener(v -> abrirSeccion("support"));
+        findViewById(R.id.open_messages).setOnClickListener(v -> {
+            Intent i = new Intent(this, ChatBandejaActivity.class);
+            i.putExtra("usuario_id", usuarioId);
+            i.putExtra("rol", rol);
+            i.putExtra("plan", plan);
+            startActivity(i);
+        });
         findViewById(R.id.profile_favorites_card).setOnClickListener(v -> {
             if (!"cliente".equals(rol)) { aviso("Los favoritos son para cuentas de cliente."); return; }
             Intent i = new Intent(this, FavoritosActivity.class); i.putExtra("usuario_id", usuarioId); i.putExtra("rol", rol); i.putExtra("plan", plan); startActivity(i);

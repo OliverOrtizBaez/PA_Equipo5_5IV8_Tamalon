@@ -148,6 +148,18 @@
             android:textColor="@color/tamalon_field_text"
             android:textSize="11sp" />
 
+        <android.widget.Button
+            android:id="@+id/vendor_btn_chat"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_surface_card"
+            android:fontFamily="@font/inter"
+            android:text="Chatear con vendedor"
+            android:textAllCaps="false"
+            android:textColor="@color/tamalon_field_text"
+            android:textSize="10sp" />
+
         <!-- Reportar vendedor -->
         <android.widget.Button
             android:id="@+id/vendor_btn_report"

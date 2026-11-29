@@ -12,6 +12,9 @@ import androidx.appcompat.app.AppCompatActivity;
 import com.tamalon.app.R;
 import com.tamalon.app.model.Usuario;
 import com.tamalon.app.network.ApiClient;
+import com.tamalon.app.network.ApiErrorHelper;
+import com.tamalon.app.network.ChatConversacionRequest;
+import com.tamalon.app.network.ChatConversacionIniciadaResponse;
 import com.tamalon.app.network.EventoRequest;
 import com.tamalon.app.network.VendedorListaDto;
 import com.tamalon.app.network.VendedoresListaResponse;
@@ -54,7 +57,7 @@ public class VendedorDetailActivity extends AppCompatActivity {
         if (avatarView != null) {
             ImagenPerfil.mostrar(avatarView, fotoExtra, this);
         }
-        Button catalog = findViewById(R.id.vendor_btn_catalog), report = findViewById(R.id.vendor_btn_report), back = findViewById(R.id.vendor_btn_back);
+        Button catalog = findViewById(R.id.vendor_btn_catalog), chatBtn = findViewById(R.id.vendor_btn_chat), report = findViewById(R.id.vendor_btn_report), back = findViewById(R.id.vendor_btn_back);
         catalog.setOnClickListener(v -> {
             Intent i = new Intent(this, CatalogoPublicoActivity.class);
             i.putExtra("vendedor_id", vendedorId);
@@ -62,6 +65,7 @@ public class VendedorDetailActivity extends AppCompatActivity {
             i.putExtra("vendedor_nombre", ((TextView) findViewById(R.id.vendor_name)).getText().toString());
             startActivity(i);
         });
+        if (chatBtn != null) chatBtn.setOnClickListener(v -> iniciarChatConVendedor());
         report.setOnClickListener(v -> { Intent i = new Intent(this, ReporteActivity.class); i.putExtra("reportado_id", vendedorId); i.putExtra("reportado_rol", "vendedor"); startActivity(i); });
         back.setOnClickListener(v -> finish());
         authService.obtenerUsuarioActivo(new AutenticacionService.Callback<Usuario>() {
@@ -110,6 +114,37 @@ public class VendedorDetailActivity extends AppCompatActivity {
                 }
             }
             @Override public void onFailure(Call<VendedoresListaResponse> call, Throwable t) { }
+        });
+    }
+
+    private void iniciarChatConVendedor() {
+        if (vendedorId < 1) {
+            Toast.makeText(this, "ID de vendedor inválido", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        ApiClient.getApiService(this).iniciarConversacion(new ChatConversacionRequest(vendedorId)).enqueue(new Callback<ChatConversacionIniciadaResponse>() {
+            @Override
+            public void onResponse(@NonNull Call<ChatConversacionIniciadaResponse> call, @NonNull Response<ChatConversacionIniciadaResponse> response) {
+                if (response.isSuccessful() && response.body() != null) {
+                    int idConv = response.body().idConversacion;
+                    Intent i = new Intent(VendedorDetailActivity.this, ChatActivity.class);
+                    i.putExtra("id_conversacion", idConv);
+                    TextView tvName = findViewById(R.id.vendor_name);
+                    i.putExtra("contraparte_nombre", tvName != null ? tvName.getText().toString() : "Vendedor");
+                    String fotoExtra = getIntent().getStringExtra("vendedor_foto");
+                    i.putExtra("contraparte_foto", fotoExtra != null ? fotoExtra : "");
+                    startActivity(i);
+                } else {
+                    String err = ApiErrorHelper.parseError(VendedorDetailActivity.this, null, response);
+                    Toast.makeText(VendedorDetailActivity.this, err, Toast.LENGTH_LONG).show();
+                }
+            }
+
+            @Override
+            public void onFailure(@NonNull Call<ChatConversacionIniciadaResponse> call, @NonNull Throwable t) {
+                String err = ApiErrorHelper.parseError(VendedorDetailActivity.this, t, null);
+                Toast.makeText(VendedorDetailActivity.this, err, Toast.LENGTH_LONG).show();
+            }
         });
     }
     private String fecha(long millis) { return millis <= 0 ? "—" : new SimpleDateFormat("dd/MM/yyyy", new Locale("es", "MX")).format(new Date(millis)); }

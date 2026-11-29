@@ -279,6 +279,7 @@ test('cercanos filtra jornada abierta y ubicación reciente con el contrato móv
       nombre_completo: 'Vendedora Ejemplo',
       foto_perfil: 'foto.jpg',
       rol: 'vendedor',
+      id_tipo_vendedor: 4,
       plan: 'premium',
       latitud: '19.43',
       longitud: '-99.13',
@@ -297,11 +298,13 @@ test('cercanos filtra jornada abierta y ubicación reciente con el contrato móv
   assert.equal(paramsCercanos[1], 19.4);
   assert.ok(paramsCercanos[2] instanceof Date);
   assert.equal(paramsCercanos[3], 2000);
+  assert.match(sqlCercanos, /v\.id_tipo_vendedor/);
   assert.deepEqual(Object.keys(res.body.vendedores[0]), [
-    'id_usuario', 'nombre_completo', 'foto_perfil', 'rol', 'plan',
+    'id_usuario', 'nombre_completo', 'foto_perfil', 'rol', 'id_tipo_vendedor', 'plan',
     'latitud', 'longitud', 'distancia_m', 'ultima_actualizacion',
   ]);
   assert.equal(res.body.vendedores[0].latitud, 19.43);
+  assert.equal(res.body.vendedores[0].id_tipo_vendedor, 4);
   assert.equal(res.body.vendedores[0].distancia_m, 150);
 });
 

@@ -18,6 +18,9 @@ public class VendedorCercanoDto {
     @SerializedName("plan")
     public String plan;
 
+    @SerializedName("id_tipo_vendedor")
+    public Integer idTipoVendedor;
+
     @SerializedName("latitud")
     public double latitud;
 

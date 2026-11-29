@@ -33,6 +33,16 @@ public class SesionSocket {
     private final Gson gson;
     private final AtomicBoolean revocationHandled = new AtomicBoolean(false);
 
+    public interface ChatNotificationListener {
+        void onChatMessageReceived(int idConversacion, long idMensaje);
+    }
+
+    private ChatNotificationListener chatListener;
+
+    public void setChatListener(ChatNotificationListener listener) {
+        this.chatListener = listener;
+    }
+
     private WebSocket webSocket;
     private boolean isConnecting = false;
     private boolean isIntentionalClose = false;
@@ -145,6 +155,13 @@ public class SesionSocket {
                                 JsonObject pong = new JsonObject();
                                 pong.addProperty("type", "pong");
                                 ws.send(pong.toString());
+                                break;
+                            case "chat_message":
+                                int idConv = json.has("id_conversacion") ? json.get("id_conversacion").getAsInt() : -1;
+                                long idMsg = json.has("id_mensaje") ? json.get("id_mensaje").getAsLong() : -1;
+                                if (chatListener != null) {
+                                    mainHandler.post(() -> chatListener.onChatMessageReceived(idConv, idMsg));
+                                }
                                 break;
                             default:
                                 break;

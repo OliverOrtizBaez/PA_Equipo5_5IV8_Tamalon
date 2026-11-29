@@ -250,7 +250,7 @@ const obtenerCercanos = asyncHandler(async (req, res) => {
   const [filas] = await pool.query(
     `SELECT * FROM (
        SELECT j.id_jornada, u.id_usuario, CONCAT(u.nombre, ' ', u.apellidos) AS nombre_completo,
-              u.foto_perfil, 'vendedor' AS rol,
+              u.foto_perfil, 'vendedor' AS rol, v.id_tipo_vendedor,
               CASE WHEN pv.id_vendedor IS NOT NULL THEN 'premium' ELSE 'gratuito' END AS plan,
               ua.latitud, ua.longitud, ua.actualizado AS ultima_actualizacion,
               ST_Distance_Sphere(POINT(?, ?), POINT(ua.longitud, ua.latitud)) AS distancia_m
@@ -288,6 +288,7 @@ const obtenerCercanos = asyncHandler(async (req, res) => {
       nombre_completo: fila.nombre_completo,
       foto_perfil: fila.foto_perfil,
       rol: fila.rol,
+      id_tipo_vendedor: Number(fila.id_tipo_vendedor),
       plan: fila.plan,
       latitud: Number(fila.latitud),
       longitud: Number(fila.longitud),
