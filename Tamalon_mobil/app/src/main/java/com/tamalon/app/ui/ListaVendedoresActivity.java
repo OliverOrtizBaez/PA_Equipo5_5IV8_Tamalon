@@ -1,7 +1,19 @@
 package com.tamalon.app.ui;
 
+import android.Manifest;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.location.Location;
+import android.location.LocationListener;
+import android.location.LocationManager;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
+import com.tamalon.app.config.AppConfig;
+import java.util.Collections;
 import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -111,7 +123,7 @@ public class ListaVendedoresActivity extends AppCompatActivity {
         View btnNotificaciones = findViewById(R.id.list_btn_notifications);
         if (btnNotificaciones != null) {
             btnNotificaciones.setOnClickListener(v ->
-                    Toast.makeText(this, "Notificaciones: Tienes alertas de puestos en ruta en tu zona", Toast.LENGTH_LONG).show());
+                    Toast.makeText(this, "Aún no tienes notificaciones. Activa los avisos de tus favoritos en Perfil > Configuración.", Toast.LENGTH_LONG).show());
         }
 
         selectedCard = findViewById(R.id.list_selected_card);
@@ -178,7 +190,14 @@ public class ListaVendedoresActivity extends AppCompatActivity {
         super.onResume();
         cargarTiposVendedor();
         cargarFavoritos();
+        if (ubicacionCliente != null && usuarioId > 0) cargarVendedoresDeApi();
         render();
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        detenerBusquedaUbicacion();
     }
 
     private void sincronizarUsuarioYCargar() {
@@ -189,6 +208,8 @@ public class ListaVendedoresActivity extends AppCompatActivity {
                     usuarioId = u.id;
                     if (u.rol != null) rol = u.rol;
                     if (u.plan != null) plan = u.plan;
+                    View campanita = findViewById(R.id.list_btn_notifications);
+                    if (campanita != null) campanita.setVisibility(u.esCliente() ? View.VISIBLE : View.GONE);
                     BottomNavigation.configurar(ListaVendedoresActivity.this, findViewById(android.R.id.content), usuarioId, rol, plan);
                     cargarTiposVendedor();
                     cargarFavoritos();
@@ -292,30 +313,17 @@ public class ListaVendedoresActivity extends AppCompatActivity {
         });
     }
 
+    /**
+     * Carga los vendedores EN RUTA cercanos a la ubicación real del cliente (radio de AppConfig.RADIO_KM).
+     * Nunca se usan coordenadas inventadas: si no hay ubicación se muestra un mensaje.
+     */
     private void cargarVendedoresDeApi() {
-        String buscarParam = filtroTexto.isEmpty() ? null : filtroTexto;
-        apiService.obtenerVendedores(idTipoVendedorSeleccionado, buscarParam, 1, 50).enqueue(new Callback<VendedoresListaResponse>() {
-            @Override
-            public void onResponse(@NonNull Call<VendedoresListaResponse> call, @NonNull Response<VendedoresListaResponse> response) {
-                if (response.isSuccessful() && response.body() != null) {
-                    if (BuildConfig.DEBUG && !loggedVendedores) {
-                        loggedVendedores = true;
-                        Log.d(TAG, "GET /api/usuarios/vendedores HTTP " + response.code() + " total=" + (response.body().vendedores != null ? response.body().vendedores.size() : 0));
-                    }
-                    listaVendedores.clear();
-                    if (response.body().vendedores != null) {
-                        listaVendedores.addAll(response.body().vendedores);
-                    }
-                    cargarCategoriasDeVendedores();
-                    render();
-                }
-            }
-
-            @Override
-            public void onFailure(@NonNull Call<VendedoresListaResponse> call, @NonNull Throwable t) {
-                Log.e(TAG, "Error cargando lista de vendedores", t);
-            }
-        });
+        if (ubicacionCliente != null && edadMs(ubicacionCliente) <= 5 * 60_000L) {
+            cargarCercanos(ubicacionCliente);
+        } else {
+            ubicacionCliente = null;
+            obtenerUbicacionYCargar();
+        }
     }
 
     private void cargarCategoriasDeVendedores() {
@@ -497,7 +505,9 @@ public class ListaVendedoresActivity extends AppCompatActivity {
             TextView tvSub = new TextView(this);
             String cats = categoriasPorVendedor.get(u.idUsuario);
             String especialidad = (cats != null && !cats.isEmpty()) ? cats : "Especialidad de la casa";
-            tvSub.setText(especialidad + (u.enRuta ? " · En ruta activa" : " · Fuera de ruta"));
+            Double distM = distanciaPorVendedor.get(u.idUsuario);
+            String distTxt = distM == null ? "" : " · " + formatearDistancia(distM);
+            tvSub.setText(especialidad + distTxt + (u.enRuta ? " · En ruta activa" : " · Fuera de ruta"));
             tvSub.setTextColor(getColor(R.color.tamalon_muted));
             tvSub.setTextSize(10f);
             tvSub.setPadding(0, dp(2), 0, 0);
@@ -588,10 +598,6 @@ public class ListaVendedoresActivity extends AppCompatActivity {
             Toast.makeText(this, "No se pudo identificar tu cuenta", Toast.LENGTH_SHORT).show();
             return;
         }
-        if (!"premium".equalsIgnoreCase(plan)) {
-            Toast.makeText(this, "Guardar puestos en favoritos requiere el plan Premium", Toast.LENGTH_LONG).show();
-            return;
-        }
 
         final boolean yaEsFavorito = favoritosIds.contains(vendedor.idUsuario);
         if (yaEsFavorito) {
@@ -676,6 +682,225 @@ public class ListaVendedoresActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        detenerBusquedaUbicacion();
         executor.shutdown();
+    }
+
+    // ===================== Ubicación real del cliente =====================
+    private static final int REQ_UBICACION = 2201;
+    private static final long UBICACION_MAX_EDAD_MS = 120_000L;
+    private Location ubicacionCliente;
+    private boolean buscandoUbicacion = false;
+    private LocationListener listenerUbicacion;
+    private final Handler handlerUbicacion = new Handler(Looper.getMainLooper());
+    private final Map<Integer, Double> distanciaPorVendedor = new HashMap<>();
+    private final Runnable timeoutUbicacion = () -> {
+        if (!buscandoUbicacion) return;
+        detenerBusquedaUbicacion();
+        mostrarEstadoLista("No pudimos obtener tu ubicación",
+                "Sal a un lugar abierto, revisa que el GPS esté activo e inténtalo de nuevo.");
+    };
+
+    private long edadMs(Location l) {
+        return (SystemClock.elapsedRealtimeNanos() - l.getElapsedRealtimeNanos()) / 1_000_000L;
+    }
+
+    private double distanciaDe(int idUsuario) {
+        Double d = distanciaPorVendedor.get(idUsuario);
+        return d == null ? Double.MAX_VALUE : d;
+    }
+
+    private String formatearDistancia(double metros) {
+        if (metros < 1000) return String.format(Locale.US, "%.0f m", metros);
+        return String.format(Locale.US, "%.1f km", metros / 1000.0);
+    }
+
+    /** Vacía la lista y explica por qué (sin ubicación, sin permiso, sin internet...). */
+    private void mostrarEstadoLista(String titulo, String detalle) {
+        listaVendedores.clear();
+        distanciaPorVendedor.clear();
+        render();
+        TextView t = findViewById(R.id.list_empty_title);
+        TextView d = findViewById(R.id.list_empty_hint);
+        if (t != null) t.setText(titulo);
+        if (d != null) d.setText(detalle);
+    }
+
+    private void textosVacioPorDefecto() {
+        TextView t = findViewById(R.id.list_empty_title);
+        TextView d = findViewById(R.id.list_empty_hint);
+        if (t != null) t.setText("No hay vendedores en ruta cerca de ti");
+        if (d != null) d.setText("Solo se muestran vendedores con recorrido activo a 3 km o menos. Prueba otra categoría o vuelve más tarde.");
+    }
+
+    private void obtenerUbicacionYCargar() {
+        if (buscandoUbicacion || isFinishing()) return;
+        boolean fine = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+        boolean coarse = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+        if (!fine && !coarse) {
+            mostrarEstadoLista("Necesitamos tu ubicación",
+                    "Permite el acceso a la ubicación para ver los vendedores que están cerca de ti.");
+            ActivityCompat.requestPermissions(this,
+                    new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION},
+                    REQ_UBICACION);
+            return;
+        }
+        LocationManager lm = (LocationManager) getSystemService(LOCATION_SERVICE);
+        if (lm == null) {
+            mostrarEstadoLista("Ubicación no disponible", "Este dispositivo no permite obtener la ubicación.");
+            return;
+        }
+        boolean gpsActivo = false, redActiva = false;
+        try {
+            gpsActivo = lm.isProviderEnabled(LocationManager.GPS_PROVIDER);
+            redActiva = lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER);
+        } catch (Exception e) {
+            Log.w(TAG, "No se pudo consultar el estado de los proveedores", e);
+        }
+        // 1) Último punto conocido, solo si es reciente.
+        Location mejor = null;
+        for (String p : new String[]{LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER}) {
+            if (LocationManager.GPS_PROVIDER.equals(p) && !fine) continue; // GPS exige permiso preciso
+            try {
+                Location l = lm.getLastKnownLocation(p);
+                if (l != null && edadMs(l) <= UBICACION_MAX_EDAD_MS
+                        && (mejor == null || l.getAccuracy() < mejor.getAccuracy())) {
+                    mejor = l;
+                }
+            } catch (SecurityException | IllegalArgumentException e) {
+                Log.w(TAG, "No se pudo leer la última ubicación de " + p, e);
+            }
+        }
+        if (mejor != null) {
+            ubicacionCliente = mejor;
+            cargarCercanos(mejor);
+            return;
+        }
+        // 2) Pedir un punto nuevo.
+        String proveedor = (gpsActivo && fine) ? LocationManager.GPS_PROVIDER
+                : (redActiva ? LocationManager.NETWORK_PROVIDER : null);
+        if (proveedor == null) {
+            mostrarEstadoLista("Activa tu ubicación", "Enciende el GPS del teléfono para ver los vendedores cercanos.");
+            return;
+        }
+        buscandoUbicacion = true;
+        mostrarEstadoLista("Buscando tu ubicación…", "Esto puede tardar unos segundos.");
+        listenerUbicacion = new LocationListener() {
+            @Override public void onLocationChanged(@NonNull Location loc) {
+                detenerBusquedaUbicacion();
+                ubicacionCliente = loc;
+                cargarCercanos(loc);
+            }
+            @Override public void onStatusChanged(String provider, int status, Bundle extras) {}
+            @Override public void onProviderEnabled(@NonNull String provider) {}
+            @Override public void onProviderDisabled(@NonNull String provider) {}
+        };
+        try {
+            lm.requestLocationUpdates(proveedor, 0L, 0f, listenerUbicacion, Looper.getMainLooper());
+            handlerUbicacion.postDelayed(timeoutUbicacion, 25_000L);
+        } catch (SecurityException | IllegalArgumentException e) {
+            buscandoUbicacion = false;
+            listenerUbicacion = null;
+            mostrarEstadoLista("Necesitamos tu ubicación", "Revisa el permiso de ubicación del teléfono.");
+        }
+    }
+
+    private void detenerBusquedaUbicacion() {
+        handlerUbicacion.removeCallbacks(timeoutUbicacion);
+        if (listenerUbicacion != null) {
+            try {
+                LocationManager lm = (LocationManager) getSystemService(LOCATION_SERVICE);
+                if (lm != null) lm.removeUpdates(listenerUbicacion);
+            } catch (SecurityException ignored) {
+            }
+            listenerUbicacion = null;
+        }
+        buscandoUbicacion = false;
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode != REQ_UBICACION) return;
+        boolean concedido = false;
+        for (int r : grantResults) if (r == PackageManager.PERMISSION_GRANTED) concedido = true;
+        if (concedido) {
+            obtenerUbicacionYCargar();
+        } else {
+            mostrarEstadoLista("Sin permiso de ubicación",
+                    "Sin ese permiso no podemos mostrar vendedores cercanos. Puedes activarlo en los permisos de Tamalón.");
+        }
+    }
+
+    private void cargarCercanos(Location loc) {
+        String buscarParam = filtroTexto.isEmpty() ? null : filtroTexto;
+        apiService.obtenerCercanos(loc.getLatitude(), loc.getLongitude(), AppConfig.RADIO_KM,
+                idTipoVendedorSeleccionado, buscarParam).enqueue(new Callback<CercanosResponse>() {
+            @Override
+            public void onResponse(@NonNull Call<CercanosResponse> call, @NonNull Response<CercanosResponse> response) {
+                if (isFinishing() || isDestroyed()) return;
+                if (response.isSuccessful() && response.body() != null) {
+                    listaVendedores.clear();
+                    distanciaPorVendedor.clear();
+                    List<VendedorCercanoDto> cerca = response.body().vendedores;
+                    if (cerca != null) {
+                        for (VendedorCercanoDto c : cerca) {
+                            VendedorListaDto v = new VendedorListaDto();
+                            v.idUsuario = c.idUsuario;
+                            v.nombreCompleto = c.nombreCompleto;
+                            v.fotoPerfil = c.fotoPerfil;
+                            v.rol = c.rol;
+                            v.plan = c.plan;
+                            v.enRuta = true; // el servidor solo devuelve vendedores con jornada activa
+                            listaVendedores.add(v);
+                            distanciaPorVendedor.put(c.idUsuario, c.distanciaM);
+                        }
+                        Collections.sort(listaVendedores, (a, b) ->
+                                Double.compare(distanciaDe(a.idUsuario), distanciaDe(b.idUsuario)));
+                    }
+                    cargarCategoriasDeVendedores();
+                    enriquecerConListaGeneral();
+                    textosVacioPorDefecto();
+                    render();
+                } else {
+                    String err = ApiErrorHelper.parseError(ListaVendedoresActivity.this, null, response);
+                    mostrarEstadoLista("No pudimos cargar los vendedores", err);
+                }
+            }
+
+            @Override
+            public void onFailure(@NonNull Call<CercanosResponse> call, @NonNull Throwable t) {
+                if (isFinishing() || isDestroyed()) return;
+                Log.e(TAG, "Error cargando vendedores cercanos", t);
+                mostrarEstadoLista("Sin conexión", "Revisa tu internet e inténtalo de nuevo.");
+            }
+        });
+    }
+
+    /** Completa categorías y descripción (el endpoint de cercanos no las trae). */
+    private void enriquecerConListaGeneral() {
+        if (listaVendedores.isEmpty()) return;
+        apiService.obtenerVendedores(idTipoVendedorSeleccionado, null, 1, 50).enqueue(new Callback<VendedoresListaResponse>() {
+            @Override
+            public void onResponse(@NonNull Call<VendedoresListaResponse> call, @NonNull Response<VendedoresListaResponse> response) {
+                if (isFinishing() || isDestroyed()) return;
+                if (!response.isSuccessful() || response.body() == null || response.body().vendedores == null) return;
+                Map<Integer, VendedorListaDto> porId = new HashMap<>();
+                for (VendedorListaDto g : response.body().vendedores) porId.put(g.idUsuario, g);
+                for (VendedorListaDto v : listaVendedores) {
+                    VendedorListaDto g = porId.get(v.idUsuario);
+                    if (g == null) continue;
+                    v.categorias = g.categorias;
+                    v.descripcion = g.descripcion;
+                    if (g.categorias != null && !g.categorias.trim().isEmpty()) {
+                        categoriasPorVendedor.put(v.idUsuario, g.categorias.trim());
+                    }
+                }
+                render();
+            }
+
+            @Override
+            public void onFailure(@NonNull Call<VendedoresListaResponse> call, @NonNull Throwable t) {}
+        });
     }
 }

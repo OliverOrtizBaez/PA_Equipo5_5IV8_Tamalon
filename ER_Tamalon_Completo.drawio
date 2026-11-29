@@ -674,6 +674,24 @@
         <mxCell id="ent_evento" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;" value="&lt;b&gt;EVENTO&lt;/b&gt;" vertex="1">
           <mxGeometry height="36" width="120" x="2120" y="1090" as="geometry" />
         </mxCell>
+        <mxCell id="ent_chat_conversacion" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;align=left;spacingLeft=8;" value="&lt;b&gt;CONVERSACION&lt;/b&gt;&lt;br&gt;&lt;u&gt;id_conversacion&lt;/u&gt; (PK)&lt;br&gt;id_cliente (FK)&lt;br&gt;id_vendedor (FK)&lt;br&gt;leido_cliente_hasta&lt;br&gt;leido_vendedor_hasta&lt;br&gt;fecha_creacion" vertex="1">
+          <mxGeometry height="145" width="270" x="125" y="1070" as="geometry" />
+        </mxCell>
+        <mxCell id="ent_chat_mensaje" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;align=left;spacingLeft=8;" value="&lt;b&gt;MENSAJE&lt;/b&gt;&lt;br&gt;&lt;u&gt;id_mensaje&lt;/u&gt; (PK)&lt;br&gt;id_conversacion (FK)&lt;br&gt;id_emisor (FK a USUARIOS)&lt;br&gt;texto (máx. 500)&lt;br&gt;fecha" vertex="1">
+          <mxGeometry height="125" width="270" x="455" y="1070" as="geometry" />
+        </mxCell>
+        <mxCell id="l_chat_cliente" edge="1" parent="1" source="ent_cliente" target="ent_chat_conversacion" style="endArrow=none;html=1;strokeColor=#333333;fontSize=10;fontStyle=1;" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="l_chat_vendedor" edge="1" parent="1" source="ent_vendedor" target="ent_chat_conversacion" style="endArrow=none;html=1;strokeColor=#333333;fontSize=10;fontStyle=1;" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="l_chat_mensaje" edge="1" parent="1" source="ent_chat_conversacion" target="ent_chat_mensaje" style="endArrow=none;html=1;strokeColor=#333333;fontSize=10;fontStyle=1;" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="l_chat_emisor" edge="1" parent="1" source="ent_usuarios" target="ent_chat_mensaje" style="endArrow=none;html=1;strokeColor=#333333;fontSize=10;fontStyle=1;" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
       </root>
     </mxGraphModel>
   </diagram>

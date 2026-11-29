@@ -261,6 +261,7 @@ public class PerfilSeccionActivity extends AppCompatActivity {
 
     private void configurarConfiguracion() {
         CheckBox notifications = findViewById(R.id.nearby_notifications);
+        View notifCard = findViewById(R.id.notifications_card);
         View appPermissions = findViewById(R.id.open_app_permissions);
         if (appPermissions != null) appPermissions.setOnClickListener(v -> {
             try {
@@ -275,6 +276,11 @@ public class PerfilSeccionActivity extends AppCompatActivity {
         new AutenticacionService(this).obtenerUsuarioActivo(new AutenticacionService.Callback<Usuario>() {
             @Override public void onExito(Usuario u) {
                 runOnUiThread(() -> {
+                    // Las notificaciones de favoritos son una función de clientes: el vendedor no las ve.
+                    if (!u.esCliente()) {
+                        if (notifCard != null) notifCard.setVisibility(View.GONE);
+                        return;
+                    }
                     notifications.setChecked(prefs.getBoolean("notificaciones_cercanas", false));
                     notifications.setEnabled(u.esCliente());
                     notifications.setText(u.esCliente() ? "Activar notificaciones de vendedores favoritos" : "Notificaciones (exclusivo para clientes)");

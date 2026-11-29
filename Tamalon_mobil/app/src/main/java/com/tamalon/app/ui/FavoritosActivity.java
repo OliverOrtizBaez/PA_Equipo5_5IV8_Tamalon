@@ -80,7 +80,7 @@ public class FavoritosActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
-        if ("cliente".equalsIgnoreCase(rol) && "premium".equalsIgnoreCase(plan)) {
+        if ("cliente".equalsIgnoreCase(rol)) {
             cargarFavoritos();
         }
     }
@@ -108,11 +108,6 @@ public class FavoritosActivity extends AppCompatActivity {
     private void verificarYCargar() {
         if (!"cliente".equalsIgnoreCase(rol)) {
             showEmpty("Los favoritos están disponibles para cuentas de cliente.");
-            return;
-        }
-        if (!"premium".equalsIgnoreCase(plan)) {
-            showEmpty("Esta función es exclusiva de cuentas Premium.");
-            Toast.makeText(this, "Esta función es exclusiva de cuentas Premium", Toast.LENGTH_LONG).show();
             return;
         }
         cargarFavoritos();

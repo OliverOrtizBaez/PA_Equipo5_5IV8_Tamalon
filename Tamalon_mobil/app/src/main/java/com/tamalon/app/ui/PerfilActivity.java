@@ -41,12 +41,13 @@ public class PerfilActivity extends AppCompatActivity {
         findViewById(R.id.open_support).setOnClickListener(v -> abrirSeccion("support"));
         findViewById(R.id.profile_favorites_card).setOnClickListener(v -> {
             if (!"cliente".equals(rol)) { aviso("Los favoritos son para cuentas de cliente."); return; }
-            if (!esPremium(plan)) { aviso("Esta función es exclusiva de cuentas Premium."); return; }
             Intent i = new Intent(this, FavoritosActivity.class); i.putExtra("usuario_id", usuarioId); i.putExtra("rol", rol); i.putExtra("plan", plan); startActivity(i);
         });
         findViewById(R.id.profile_logout).setOnClickListener(v -> confirmarCerrarSesion());
         View catalogs = findViewById(R.id.open_catalogs);
-        if (catalogs != null) { catalogs.setVisibility("vendedor".equals(rol) ? View.VISIBLE : View.GONE); catalogs.setOnClickListener(v -> abrirCatalogos()); }
+        if (catalogs != null) { catalogs.setVisibility("vendedor".equalsIgnoreCase(rol) ? View.VISIBLE : View.GONE); catalogs.setOnClickListener(v -> abrirCatalogos()); }
+        View stats = findViewById(R.id.open_estadisticas);
+        if (stats != null) { stats.setVisibility("vendedor".equalsIgnoreCase(rol) ? View.VISIBLE : View.GONE); stats.setOnClickListener(v -> abrirEstadisticas()); }
         auth.obtenerUsuarioActivo(new AutenticacionService.Callback<Usuario>() {
             @Override public void onExito(Usuario u) { runOnUiThread(() -> actualizarPerfil(u)); }
             @Override public void onError(String m) { runOnUiThread(() -> { aviso("No se pudo cargar el perfil. Vuelve a iniciar sesión."); auth.cerrarSesion(); irLogin(); }); }
@@ -85,11 +86,15 @@ public class PerfilActivity extends AppCompatActivity {
     private void actualizarPerfil(Usuario u) {
         usuarioId = u.id; rol = u.rol; plan = u.plan == null ? "gratuito" : u.plan;
         ((TextView)findViewById(R.id.profile_user_name)).setText(u.nombreCompleto);
-        ((TextView)findViewById(R.id.profile_name_card)).setText(u.nombreCompleto + "\n" + (u.esVendedor() ? "Vendedor" : "Cliente") + " · Plan " + plan);
+        ((TextView)findViewById(R.id.profile_name_card)).setText(u.nombreCompleto + "\n" + (u.esVendedor() ? "Vendedor · Plan " + plan : "Cliente"));
         ImageView avatar = findViewById(R.id.profile_avatar);
         if (avatar != null) ImagenPerfil.mostrar(avatar, u.fotoUri, this);
         View catalogs = findViewById(R.id.open_catalogs);
         if (catalogs != null) catalogs.setVisibility(u.esVendedor() ? View.VISIBLE : View.GONE);
+        View stats = findViewById(R.id.open_estadisticas);
+        if (stats != null) stats.setVisibility(u.esVendedor() ? View.VISIBLE : View.GONE);
+        View btnPremium = findViewById(R.id.open_premium);
+        if (btnPremium != null) btnPremium.setVisibility(u.esVendedor() && !u.esPremium() ? View.VISIBLE : View.GONE);
         View favCard = findViewById(R.id.profile_favorites_card);
         favCard.setVisibility(u.esCliente() ? View.VISIBLE : View.GONE);
         if (u.esCliente()) executor.execute(() -> {
@@ -106,6 +111,13 @@ public class PerfilActivity extends AppCompatActivity {
     private void irLogin() { Intent i = new Intent(this, LoginActivity.class); i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK); startActivity(i); finish(); }
     private void abrirSeccion(String seccion) { Intent i = new Intent(this, PerfilSeccionActivity.class); i.putExtra("seccion", seccion); i.putExtra("usuario_id", usuarioId); startActivity(i); }
     private void abrirCatalogos() { Intent i = new Intent(this, CatalogoActivity.class); i.putExtra("usuario_id", usuarioId); i.putExtra("rol", rol); i.putExtra("plan", plan); startActivity(i); }
+    private void abrirEstadisticas() {
+        Intent i = new Intent(this, EstadisticasActivity.class);
+        i.putExtra("usuario_id", usuarioId);
+        i.putExtra("rol", rol);
+        i.putExtra("plan", plan);
+        startActivity(i);
+    }
     private void aviso(String m) { Toast.makeText(this, m, Toast.LENGTH_SHORT).show(); }
     @Override protected void onDestroy() { super.onDestroy(); executor.shutdown(); }
 }

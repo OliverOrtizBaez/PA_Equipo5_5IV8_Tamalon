@@ -130,9 +130,9 @@ public class CatalogoPublicoActivity extends AppCompatActivity {
     }
 
     private void actualizarPlanUI() {
-        boolean prem = esPremium();
-        if (tvPlanBadge != null) tvPlanBadge.setText(prem ? "Premium" : "Gratuito");
-        if (tvUpgradeNotice != null) tvUpgradeNotice.setVisibility(prem ? View.GONE : View.VISIBLE);
+        // El cliente Premium ya no existe: todos ven precio y descripcion; no hay aviso de mejora.
+        if (tvPlanBadge != null) tvPlanBadge.setVisibility(View.GONE);
+        if (tvUpgradeNotice != null) tvUpgradeNotice.setVisibility(View.GONE);
     }
 
     private void cargarCatalogosYProductos() {
@@ -412,15 +412,10 @@ public class CatalogoPublicoActivity extends AppCompatActivity {
             ImagenPerfil.mostrarProducto(ph.thumb, p.getImagenEfectiva(), CatalogoPublicoActivity.this);
             ph.name.setText(p.nombre);
             ph.cat.setText(p.categoria == null || p.categoria.trim().isEmpty() ? "" : p.categoria);
-            if (esPremium()) {
-                ph.price.setVisibility(View.VISIBLE);
-                ph.desc.setVisibility(View.VISIBLE);
-                ph.price.setText(String.format(Locale.US, "$%.2f MXN", p.precio));
-                ph.desc.setText(p.descripcion == null ? "" : p.descripcion);
-            } else {
-                ph.price.setVisibility(View.GONE);
-                ph.desc.setVisibility(View.GONE);
-            }
+            ph.price.setVisibility(View.VISIBLE);
+            ph.desc.setVisibility(View.VISIBLE);
+            ph.price.setText(String.format(Locale.US, "$%.2f MXN", p.precio));
+            ph.desc.setText(p.descripcion == null ? "" : p.descripcion);
         }
 
         @Override

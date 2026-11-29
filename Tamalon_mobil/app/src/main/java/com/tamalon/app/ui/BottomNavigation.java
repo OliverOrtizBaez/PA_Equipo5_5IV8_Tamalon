@@ -18,7 +18,7 @@ public final class BottomNavigation {
         View favorites = root.findViewById(R.id.nav_favorites);
         View profile = root.findViewById(R.id.nav_profile);
 
-        if ("vendedor".equals(rol)) {
+        if ("vendedor".equalsIgnoreCase(rol)) {
             // Adaptar etiquetas e iconos para la barra inferior del vendedor: Mapa, Catálogos, Rutas, Perfil
             if (map instanceof Button) {
                 ((Button) map).setText("Mapa");

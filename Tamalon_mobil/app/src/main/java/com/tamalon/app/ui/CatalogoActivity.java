@@ -201,7 +201,7 @@ public class CatalogoActivity extends AppCompatActivity {
     }
 
     private int limiteVisiblesPlan() {
-        return "premium".equalsIgnoreCase(plan) ? 3 : 1;
+        return 3; // mismo límite para todos los vendedores
     }
 
     private void abrirFormularioCrear() {

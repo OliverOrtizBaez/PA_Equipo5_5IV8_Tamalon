@@ -1,45 +1,287 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/tamalon_background"
-    android:orientation="vertical"
-    android:padding="16dp">
-
-    <TextView
-        style="@style/Tamalon.SectionTitle"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="Mi Negocio - Estadísticas"
-        android:textColor="@color/tamalon_ink" />
-
-    <View
-        android:id="@+id/estadisticas_locked_view"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:visibility="gone"
-        android:background="@color/tamalon_background" />
+    android:fillViewport="true">
 
     <LinearLayout
-        android:id="@+id/estadisticas_content_layout"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
+        android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:visibility="visible">
+        android:padding="16dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/estadisticas_btn_back"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:background="@drawable/bg_circle"
+                android:text="←"
+                android:textColor="@color/tamalon_ink" />
+
+            <TextView
+                style="@style/Tamalon.SectionTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:layout_weight="1"
+                android:text="Estadísticas de mi Negocio"
+                android:textColor="@color/tamalon_ink" />
+        </LinearLayout>
+
+        <!-- Selector de rango de días -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btn_range_7"
+                android:layout_width="0dp"
+                android:layout_height="36dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_surface_card"
+                android:text="7 días"
+                android:textAllCaps="false"
+                android:textColor="@color/tamalon_ink"
+                android:textSize="10sp" />
+
+            <Button
+                android:id="@+id/btn_range_30"
+                android:layout_width="0dp"
+                android:layout_height="36dp"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_surface_card"
+                android:text="30 días"
+                android:textAllCaps="false"
+                android:textColor="@color/tamalon_ink"
+                android:textSize="10sp" />
+
+            <Button
+                android:id="@+id/btn_range_90"
+                android:layout_width="0dp"
+                android:layout_height="36dp"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_surface_card"
+                android:text="90 días"
+                android:textAllCaps="false"
+                android:textColor="@color/tamalon_ink"
+                android:textSize="10sp" />
+        </LinearLayout>
+
+        <!-- Vista Bloqueada (Premium requerido) -->
+        <LinearLayout
+            android:id="@+id/estadisticas_locked_view"
+            style="@style/Tamalon.Card"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="24dp"
+            android:visibility="gone">
+
+            <TextView
+                style="@style/Tamalon.Body"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Estadísticas exclusivas Premium"
+                android:textStyle="bold" />
+
+            <TextView
+                style="@style/Tamalon.Caption"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:gravity="center"
+                android:text="Actualiza tu cuenta a Premium para ver el rendimiento detallado de tu negocio, productos más vistos y recorrido." />
+
+            <Button
+                android:id="@+id/btn_upgrade_premium"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:layout_marginTop="16dp"
+                android:background="@drawable/bg_premium"
+                android:text="Hazte Premium"
+                android:textColor="#FFFFFF"
+                android:textSize="10sp" />
+        </LinearLayout>
+
+        <!-- Contenido de Estadísticas -->
+        <LinearLayout
+            android:id="@+id/estadisticas_content_layout"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="visible">
+
+            <!-- Tarjetas de resumen -->
+            <GridLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:alignmentMode="alignMargins"
+                android:columnCount="2"
+                android:rowCount="2">
+
+                <LinearLayout
+                    style="@style/Tamalon.Card"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_rowWeight="1"
+                    android:layout_columnWeight="1"
+                    android:layout_margin="4dp"
+                    android:orientation="vertical"
+                    android:padding="12dp">
+                    <TextView style="@style/Tamalon.Caption" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Horas recorridas" />
+                    <TextView
+                        android:id="@+id/tv_horas"
+                        style="@style/Tamalon.SectionTitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="0.0h"
+                        android:textSize="18sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    style="@style/Tamalon.Card"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_rowWeight="1"
+                    android:layout_columnWeight="1"
+                    android:layout_margin="4dp"
+                    android:orientation="vertical"
+                    android:padding="12dp">
+                    <TextView style="@style/Tamalon.Caption" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Kilómetros" />
+                    <TextView
+                        android:id="@+id/tv_km"
+                        style="@style/Tamalon.SectionTitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="0.0 km"
+                        android:textSize="18sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    style="@style/Tamalon.Card"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_rowWeight="1"
+                    android:layout_columnWeight="1"
+                    android:layout_margin="4dp"
+                    android:orientation="vertical"
+                    android:padding="12dp">
+                    <TextView style="@style/Tamalon.Caption" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Visitas totales" />
+                    <TextView
+                        android:id="@+id/tv_visitas"
+                        style="@style/Tamalon.SectionTitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="0"
+                        android:textSize="18sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    style="@style/Tamalon.Card"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_rowWeight="1"
+                    android:layout_columnWeight="1"
+                    android:layout_margin="4dp"
+                    android:orientation="vertical"
+                    android:padding="12dp">
+                    <TextView style="@style/Tamalon.Caption" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Favoritos nuevos" />
+                    <TextView
+                        android:id="@+id/tv_favoritos_nuevos"
+                        style="@style/Tamalon.SectionTitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="0"
+                        android:textSize="18sp" />
+                </LinearLayout>
+            </GridLayout>
+
+            <!-- Textos detallados / Secciones -->
+            <TextView
+                style="@style/Tamalon.Caption"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:text="TOP PRODUCTOS VISTOS" />
+            <TextView
+                android:id="@+id/tv_top_productos"
+                style="@style/Tamalon.Body"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/bg_surface_card"
+                android:padding="12dp"
+                android:text="Sin datos" />
+
+            <TextView
+                style="@style/Tamalon.Caption"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:text="PRODUCTOS SIN VISTAS" />
+            <TextView
+                android:id="@+id/tv_sin_vistas"
+                style="@style/Tamalon.Body"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/bg_surface_card"
+                android:padding="12dp"
+                android:text="Sin datos" />
+
+            <TextView
+                style="@style/Tamalon.Caption"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:text="DETALLE DE RECORRIDO Y VISITAS" />
+            <TextView
+                android:id="@+id/tv_detalle_recorrido"
+                style="@style/Tamalon.Body"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/bg_surface_card"
+                android:padding="12dp"
+                android:text="Cargando..." />
+        </LinearLayout>
+
+        <ProgressBar
+            android:id="@+id/estadisticas_progress"
+            style="?android:attr/progressBarStyle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:layout_marginTop="30dp"
+            android:visibility="gone" />
 
         <TextView
-            android:id="@+id/estadisticas_summary_text"
+            android:id="@+id/estadisticas_error_text"
             style="@style/Tamalon.Body"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text="Cargando estadísticas..." />
-
-        <com.tamalon.app.ui.BarChartCustomView
-            android:id="@+id/estadisticas_chart_view"
-            android:layout_width="match_parent"
-            android:layout_height="300dp"
-            android:layout_marginTop="24dp" />
+            android:layout_marginTop="20dp"
+            android:gravity="center"
+            android:text=""
+            android:textColor="@color/tamalon_error"
+            android:visibility="gone" />
     </LinearLayout>
-
-</LinearLayout>
+</ScrollView>

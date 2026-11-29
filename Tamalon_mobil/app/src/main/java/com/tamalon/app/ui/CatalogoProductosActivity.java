@@ -110,7 +110,7 @@ public class CatalogoProductosActivity extends AppCompatActivity {
         if (btnAdd != null) {
             btnAdd.setBackgroundTintList(null);
             btnAdd.setOnClickListener(v -> {
-                int max = "premium".equalsIgnoreCase(plan) ? 50 : 10;
+                int max = 50; // mismo límite para todos los vendedores
                 if (visibleProductCount >= max) {
                     Toast.makeText(this, "Alcanzaste el límite de productos visibles de tu plan (" + max + ")", Toast.LENGTH_LONG).show();
                     return;

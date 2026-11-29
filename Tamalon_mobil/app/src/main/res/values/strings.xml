@@ -124,8 +124,8 @@
     <string name="catalog_save">Guardar catálogo</string>
     <string name="catalog_delete">Eliminar catálogo</string>
     <string name="catalog_delete_confirm">¿Eliminar este catálogo y sus productos?</string>
-    <string name="catalog_limit_free">Límite alcanzado: plan Gratuito permite 1 catálogo.</string>
-    <string name="catalog_limit_premium">Límite alcanzado: plan Premium permite 3 catálogos.</string>
+    <string name="catalog_limit_free">Límite alcanzado: puedes tener hasta 3 catálogos.</string>
+    <string name="catalog_limit_premium">Límite alcanzado: puedes tener hasta 3 catálogos.</string>
 
     <!-- Productos -->
     <string name="product_title">Crear producto</string>
@@ -142,15 +142,15 @@
     <string name="product_category_default">Selecciona una categoría</string>
     <string name="product_save">Guardar producto</string>
     <string name="product_delete">Eliminar producto</string>
-    <string name="product_limit_free">Límite alcanzado: plan Gratuito permite 10 productos por catálogo.</string>
-    <string name="product_limit_premium">Límite alcanzado: plan Premium permite 50 productos por catálogo.</string>
+    <string name="product_limit_free">Límite alcanzado: puedes tener hasta 50 productos por catálogo.</string>
+    <string name="product_limit_premium">Límite alcanzado: puedes tener hasta 50 productos por catálogo.</string>
     <string name="products_count_label">%1$d de %2$d productos</string>
 
     <!-- Rutas -->
     <string name="routes_title">Mis rutas</string>
     <string name="routes_new">Crear ruta</string>
     <string name="routes_premium_title">Rutas programadas</string>
-    <string name="routes_premium_desc">Crea hasta 3 rutas y programa una por día de la semana.</string>
+    <string name="routes_premium_desc">Plan gratuito: 1 ruta. Premium: hasta 5 rutas, una por día de la semana.</string>
     <string name="routes_empty_title">No hay rutas registradas</string>
     <string name="routes_day_label">Día de la semana</string>
     <string name="routes_day_default">Selecciona un día</string>
@@ -221,7 +221,7 @@
     <string name="premium_eyebrow">SUSCRIPCIÓN</string>
     <string name="premium_hero_title">Más cerca de lo que te gusta</string>
     <string name="premium_price_placeholder">Precio por definir</string>
-    <string name="premium_currency">MXN / mes</string>
+    <string name="premium_currency">MXN · pago único</string>
     <string name="premium_free_label">GRATUITO</string>
     <string name="premium_free_title">Lo esencial</string>
     <string name="premium_label">PREMIUM</string>
@@ -397,7 +397,7 @@
     <string name="plan_premium">Premium</string>
     <string name="premium_tagline">@string/premium_hero_title</string>
     <string name="premium_cta">@string/premium_subscribe_button</string>
-    <string name="premium_cancel_note">La cancelación de renovación estará disponible al conectar el servicio de suscripciones.</string>
+    <string name="premium_cancel_note">Pago único: sin renovaciones ni cargos recurrentes.</string>
     <string name="login_email_label">@string/login_email</string>
     <string name="login_password_label">@string/login_password</string>
     <string name="login_submit">@string/login_button</string>

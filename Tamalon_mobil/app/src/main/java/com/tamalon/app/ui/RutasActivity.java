@@ -175,6 +175,11 @@ public class RutasActivity extends AppCompatActivity {
             btnCancel.setOnClickListener(v -> cerrarFormulario());
         }
 
+        View btnBack = findViewById(R.id.routes_btn_back);
+        if (btnBack != null) btnBack.setOnClickListener(v -> finish());
+
+        BottomNavigation.configurar(this, findViewById(android.R.id.content), usuarioId, rol, plan);
+
         construirBotonesDias();
         sincronizarUsuarioYcargarRutas();
     }
@@ -187,6 +192,7 @@ public class RutasActivity extends AppCompatActivity {
                     usuarioId = u.id;
                     if (u.rol != null) rol = u.rol;
                     if (u.plan != null) plan = u.plan;
+                    BottomNavigation.configurar(RutasActivity.this, findViewById(android.R.id.content), usuarioId, rol, plan);
                     cargarRutasDesdeServidor();
                 });
             }

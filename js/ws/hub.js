@@ -33,7 +33,21 @@ function quitar(conn) {
 }
 
 function enviar(ws, objeto) {
-  if (ws.readyState === 1) ws.send(JSON.stringify(objeto));
+  if (ws.readyState === 1) {
+    ws.send(JSON.stringify(objeto), (err) => {
+      if (err) console.error('[ws/hub] error enviando mensaje:', err.code || err.name || 'Error');
+    });
+  }
+}
+
+function enviarAUsuario(idUsuario, objeto) {
+  for (const conn of porUsuario.get(idUsuario) || []) {
+    try {
+      enviar(conn.ws, objeto);
+    } catch (err) {
+      console.error('[ws/hub] error enviando mensaje:', err.code || err.name || 'Error');
+    }
+  }
 }
 
 /** Avisa "session_revoked" y cierra la conexion. */
@@ -64,6 +78,6 @@ const todas = () => [...porUsuario.values()].flatMap((set) => [...set]);
 const totalConexiones = () => todas().length;
 
 module.exports = {
-  CIERRE, MENSAJES_MOTIVO, registrar, quitar, enviar,
+  CIERRE, MENSAJES_MOTIVO, registrar, quitar, enviar, enviarAUsuario,
   expulsarConexion, expulsarUsuario, expulsarSesion, todas, totalConexiones,
 };

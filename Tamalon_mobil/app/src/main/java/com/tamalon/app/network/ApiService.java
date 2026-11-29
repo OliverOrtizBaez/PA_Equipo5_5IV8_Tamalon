@@ -164,7 +164,10 @@ public interface ApiService {
 
     // Estadísticas
     @GET("api/estadisticas/vendedor")
-    Call<EstadisticasResponse> obtenerEstadisticasVendedor();
+    Call<EstadisticasResponse> obtenerEstadisticasVendedor(
+            @Query("desde") String desde,
+            @Query("hasta") String hasta
+    );
 
     // Eventos
     @POST("api/eventos")

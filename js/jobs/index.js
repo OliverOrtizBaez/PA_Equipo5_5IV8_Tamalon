@@ -41,6 +41,56 @@ async function limpiezaPeriodica() {
   await pool.query('DELETE FROM registro_login WHERE fecha < DATE_SUB(?, INTERVAL ? MONTH)', [
     ahora, RETENCION_LOGIN_MESES,
   ]);
+  await limpiarChat(ahora);
+}
+
+async function limpiarChat(ahora = new Date()) {
+  const [tablas] = await pool.query(
+    `SELECT COUNT(*) AS total
+       FROM information_schema.tables
+      WHERE table_schema = DATABASE()
+        AND table_name IN ('conversacion', 'mensaje')`
+  );
+  if (Number(tablas[0]?.total || 0) !== 2) return;
+
+  let totalMensajes = 0;
+  let eliminados;
+  do {
+    const [resultado] = await pool.query(
+      `DELETE FROM mensaje
+        WHERE fecha < DATE_SUB(?, INTERVAL ? MONTH)
+        ORDER BY id_mensaje
+        LIMIT ${C.CHAT_LOTE_LIMPIEZA}`,
+      [ahora, C.RETENCION_MENSAJES_MESES]
+    );
+    eliminados = Number(resultado.affectedRows || 0);
+    totalMensajes += eliminados;
+  } while (eliminados === C.CHAT_LOTE_LIMPIEZA);
+
+  let totalConversaciones = 0;
+  do {
+    const [resultado] = await pool.query(
+      `DELETE FROM conversacion
+        WHERE fecha_creacion < DATE_SUB(?, INTERVAL ? DAY)
+          AND NOT EXISTS (
+            SELECT 1
+              FROM mensaje m
+             WHERE m.id_conversacion = conversacion.id_conversacion
+          )
+        ORDER BY id_conversacion
+        LIMIT ${C.CHAT_LOTE_LIMPIEZA}`,
+      [ahora, C.RETENCION_CONVERSACIONES_VACIAS_DIAS]
+    );
+    eliminados = Number(resultado.affectedRows || 0);
+    totalConversaciones += eliminados;
+  } while (eliminados === C.CHAT_LOTE_LIMPIEZA);
+
+  if (totalMensajes) {
+    console.log(`[job:chat] ${totalMensajes} mensaje(s) con más de ${C.RETENCION_MENSAJES_MESES} meses eliminados`);
+  }
+  if (totalConversaciones) {
+    console.log(`[job:chat] ${totalConversaciones} conversación(es) vacía(s) con más de ${C.RETENCION_CONVERSACIONES_VACIAS_DIAS} días eliminadas`);
+  }
 }
 
 async function cerrarJornadasSinPuntos() {
@@ -120,5 +170,5 @@ function iniciarJobs() {
 
 module.exports = {
   iniciarJobs, reactivarSuspensionesVencidas, limpiezaPeriodica,
-  cerrarJornadasSinPuntos, limpiarPuntoRecorrido, limpiarEvento, expirarUbicaciones,
+  cerrarJornadasSinPuntos, limpiarPuntoRecorrido, limpiarEvento, expirarUbicaciones, limpiarChat,
 };

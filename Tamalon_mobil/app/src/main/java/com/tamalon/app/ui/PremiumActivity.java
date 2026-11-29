@@ -25,7 +25,7 @@ public class PremiumActivity extends AppCompatActivity {
                 runOnUiThread(() -> {
                     if (u.esPremium()) { subscribe.setText("Ya tienes Premium"); subscribe.setEnabled(false); }
                     TextView tagline = findViewById(R.id.premium_tagline);
-                    if (tagline != null) tagline.setText("Beneficios para tu cuenta de " + (u.esVendedor() ? "vendedor" : "cliente") + ".");
+                    if (tagline != null) tagline.setText("Beneficios para tu cuenta de vendedor.");
                 });
             }
             @Override public void onError(String m) { runOnUiThread(() -> { subscribe.setEnabled(false); subscribe.setText("Inicia sesión para continuar"); }); }

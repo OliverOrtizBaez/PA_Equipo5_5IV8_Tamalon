@@ -2,7 +2,7 @@ package com.tamalon.app.validation;
 
 public final class ValidadorCatalogo {
 
-    public static final int LIMITE_GRATUITO = 1;
+    public static final int LIMITE_GRATUITO = 3;
     public static final int LIMITE_PREMIUM  = 3;
     public static final int MAX_CATALOGOS   = 3;
 

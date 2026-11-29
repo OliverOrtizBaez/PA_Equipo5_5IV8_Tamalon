@@ -73,6 +73,34 @@ test('limpieza elimina puntos y eventos según sus retenciones', async () => {
   ));
 });
 
+test('limpieza de chat borra por lotes y respeta las retenciones de mensajes y conversaciones', async () => {
+  const consultas = [];
+  let lotesMensajes = 0;
+  queryHandler = async (sql, params = []) => {
+    consultas.push({ sql, params });
+    if (sql.includes('information_schema.tables')) return [[{ total: 2 }]];
+    if (sql.startsWith('DELETE FROM mensaje')) {
+      lotesMensajes += 1;
+      return [{ affectedRows: lotesMensajes === 1 ? C.CHAT_LOTE_LIMPIEZA : 0 }];
+    }
+    if (sql.startsWith('DELETE FROM conversacion')) return [{ affectedRows: 2 }];
+    throw new Error(`Consulta inesperada: ${sql}`);
+  };
+  const ahora = new Date('2026-11-28T00:00:00.000Z');
+
+  await jobs.limpiarChat(ahora);
+
+  const eliminacionesMensaje = consultas.filter(({ sql }) => sql.startsWith('DELETE FROM mensaje'));
+  const eliminacionesConversacion = consultas.filter(({ sql }) => sql.startsWith('DELETE FROM conversacion'));
+  assert.equal(eliminacionesMensaje.length, 2);
+  assert.equal(eliminacionesMensaje[0].params[0], ahora);
+  assert.equal(eliminacionesMensaje[0].params[1], C.RETENCION_MENSAJES_MESES);
+  assert.match(eliminacionesMensaje[0].sql, /LIMIT 5000/);
+  assert.equal(eliminacionesConversacion.length, 1);
+  assert.equal(eliminacionesConversacion[0].params[1], C.RETENCION_CONVERSACIONES_VACIAS_DIAS);
+  assert.match(eliminacionesConversacion[0].sql, /NOT EXISTS/);
+});
+
 test('expirar ubicaciones elimina filas anteriores a 90 segundos', async () => {
   let parametros = [];
   queryHandler = async (sql, params = []) => {

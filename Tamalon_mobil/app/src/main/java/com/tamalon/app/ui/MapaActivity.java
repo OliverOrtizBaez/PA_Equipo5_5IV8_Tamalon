@@ -169,6 +169,8 @@ public class MapaActivity extends AppCompatActivity {
         View categoryScroll = findViewById(R.id.map_category_scroll);
 
         if ("vendedor".equalsIgnoreCase(rol)) {
+            View campanita = findViewById(R.id.map_btn_notifications);
+            if (campanita != null) campanita.setVisibility(View.GONE);
             if (searchContainer != null) searchContainer.setVisibility(View.GONE);
             if (categoryScroll != null) categoryScroll.setVisibility(View.GONE);
             if (vendorRouteCard != null) vendorRouteCard.setVisibility(View.VISIBLE);
@@ -224,7 +226,7 @@ public class MapaActivity extends AppCompatActivity {
         View btnNotificaciones = findViewById(R.id.map_btn_notifications);
         if (btnNotificaciones != null) {
             btnNotificaciones.setOnClickListener(v ->
-                    Toast.makeText(this, "Notificaciones: Tienes puestos favoritos en ruta cerca de ti", Toast.LENGTH_LONG).show());
+                    Toast.makeText(this, "Aún no tienes notificaciones. Activa los avisos de tus favoritos en Perfil > Configuración.", Toast.LENGTH_LONG).show());
         }
 
         cardVendedor = findViewById(R.id.map_selected_vendor_card);
@@ -487,8 +489,10 @@ public class MapaActivity extends AppCompatActivity {
 
     private void refrescarVendedoresCercanos() {
         if (mapView == null || isFinishing()) return;
-        double lat = ultimaUbicacion != null ? ultimaUbicacion.getLatitude() : 19.4326;
-        double lng = ultimaUbicacion != null ? ultimaUbicacion.getLongitude() : -99.1332;
+        // Sin un fix real de GPS no se consulta: el servidor registra encuentros con la distancia recibida.
+        if (ultimaUbicacion == null) return;
+        double lat = ultimaUbicacion.getLatitude();
+        double lng = ultimaUbicacion.getLongitude();
 
         String buscar = textoBusquedaMapa.isEmpty() ? null : textoBusquedaMapa;
 
@@ -589,9 +593,7 @@ public class MapaActivity extends AppCompatActivity {
             cardVendorDistance.setText(String.format(java.util.Locale.getDefault(), "A %.0f m de ti · En ruta activa", vendedor.distanciaM));
         }
         if (cardVendorDesc != null) {
-            cardVendorDesc.setText("premium".equalsIgnoreCase(plan)
-                    ? "Plan Premium: ves la ubicación actual y el recorrido trazado del día."
-                    : "Plan Gratuito: solo se muestra la ubicación actual del vendedor.");
+            cardVendorDesc.setText("Ves la ubicación actual y el recorrido trazado del día.");
         }
         actualizarRutaClienteEnMapa(vendedor);
         if (cardBtnCatalog != null) {
@@ -631,8 +633,8 @@ public class MapaActivity extends AppCompatActivity {
 
     private void actualizarRutaClienteEnMapa(VendedorCercanoDto vendedor) {
         limpiarRutaClienteEnMapa();
-        if (mapView == null || !"premium".equalsIgnoreCase(plan)) {
-            return; // Cliente Gratuito (RF14): solo ubicación actual
+        if (mapView == null) {
+            return;
         }
         apiService.obtenerRutasVendedor(vendedor.idUsuario).enqueue(new Callback<RutasResponse>() {
             @Override

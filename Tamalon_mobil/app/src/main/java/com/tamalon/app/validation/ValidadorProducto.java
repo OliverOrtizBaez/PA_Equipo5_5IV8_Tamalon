@@ -5,7 +5,7 @@ import java.math.RoundingMode;
 
 public final class ValidadorProducto {
 
-    public static final int LIMITE_GRATUITO = 10;
+    public static final int LIMITE_GRATUITO = 50;
     public static final int LIMITE_PREMIUM  = 50;
 
     private ValidadorProducto() {}

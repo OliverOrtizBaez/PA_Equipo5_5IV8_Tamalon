@@ -58,6 +58,23 @@ function filas(...registros) {
 
 function resultadoSimulado(sql) {
   const normal = sql.replace(/\s+/g, ' ').trim();
+  if (normal.startsWith('SELECT COUNT(*) AS total FROM conversacion c')) return filas({ total: 0 });
+  if (normal.startsWith('SELECT id_cliente FROM cliente')) return filas({ id_cliente: 3 });
+  if (normal.startsWith('SELECT u.id_estado_cuenta FROM vendedor v')) return filas({ id_estado_cuenta: 1 });
+  if (normal.startsWith('SELECT id_estado_cuenta FROM usuario')) return filas({ id_estado_cuenta: 1 });
+  if (normal.startsWith('SELECT id_conversacion, id_cliente, id_vendedor FROM conversacion')) {
+    return filas({ id_conversacion: 12, id_cliente: 3, id_vendedor: 7 });
+  }
+  if (normal.startsWith('SELECT CAST(id_mensaje AS CHAR) AS id_mensaje')) {
+    return filas({
+      id_mensaje: '90', id_emisor: 3, texto: 'Mensaje de prueba', fecha: new Date(),
+    });
+  }
+  if (normal.startsWith('SELECT 1 AS existe FROM mensaje')) return filas({ existe: 1 });
+  if (normal.startsWith('SELECT COUNT(*) AS total FROM information_schema.tables')) return filas({ total: 2 });
+  if (normal.startsWith('DELETE FROM mensaje') || normal.startsWith('DELETE FROM conversacion')) {
+    return [{ affectedRows: 0 }];
+  }
   if (normal.startsWith('SELECT COUNT(*) AS total FROM vw_usuario')) return filas({ total: 0 });
   if (normal.startsWith('SELECT id_usuario, nombre_completo, correo')) return filas();
   if (normal.startsWith('SELECT u.id_usuario, r.nombre AS rol')) {
@@ -119,6 +136,8 @@ async function capturarVariantesDinamicas() {
     const productos = require(path.join(raiz, 'js', 'Controladores', 'productoController'));
     const rutas = require(path.join(raiz, 'js', 'Controladores', 'rutasController'));
     const ubicacion = require(path.join(raiz, 'js', 'Controladores', 'ubicacionController'));
+    const chat = require(path.join(raiz, 'js', 'services', 'chatService'));
+    const jobs = require(path.join(raiz, 'js', 'jobs'));
 
     const ejecutar = (handler, req) => new Promise((resolve, reject) => {
       let respondido = false;
@@ -175,6 +194,18 @@ async function capturarVariantesDinamicas() {
     await ejecutar(ubicacion.listarVendedores, {
       query: { pagina: '1', limite: '20', buscar: 'tamal' },
     });
+    await chat.iniciarConversacion({ id: 3, tipo: 'Cliente' }, 7);
+    await chat.listarConversaciones({ id: 3, tipo: 'Cliente' }, { pagina: '1', limite: '20' });
+    await chat.listarConversaciones({ id: 7, tipo: 'Vendedor' }, { pagina: '1', limite: '20' });
+    await chat.listarMensajes({ id: 3, tipo: 'Cliente' }, 12);
+    await chat.listarMensajes({ id: 3, tipo: 'Cliente' }, 12, { despues_de: '90' });
+    await chat.listarMensajes({ id: 3, tipo: 'Cliente' }, 12, { antes_de: '90' });
+    await chat.listarMensajes({ id: 7, tipo: 'Vendedor' }, 12);
+    await chat.enviarMensaje({ id: 3, tipo: 'Cliente' }, 12, { texto: 'Mensaje de prueba' });
+    await chat.enviarMensaje({ id: 7, tipo: 'Vendedor' }, 12, { texto: 'Mensaje de prueba' });
+    await chat.contarNoLeidos({ id: 3, tipo: 'Cliente' });
+    await chat.contarNoLeidos({ id: 7, tipo: 'Vendedor' });
+    await jobs.limpiarChat(new Date());
     return [...new Set(capturadas)];
   } finally {
     pool.query = queryOriginal;
@@ -196,6 +227,32 @@ function extraerFormasDinamicasCapturadas(consultas) {
     ['ubicación: cercanos con filtros', (sql) => sql.startsWith('SELECT * FROM (') && sql.includes('v.id_tipo_vendedor = ?') && sql.includes('p.nombre LIKE ?')],
     ['vendedores: búsqueda por nombre', (sql) =>
       sql.startsWith('SELECT u.id_usuario, CONCAT') && sql.includes('AND CONCAT(u.nombre')],
+    ['chat: participación de cliente', (sql) =>
+      sql.startsWith('SELECT id_conversacion, id_cliente, id_vendedor') && sql.includes('AND id_cliente = ?')],
+    ['chat: participación de vendedor', (sql) =>
+      sql.startsWith('SELECT id_conversacion, id_cliente, id_vendedor') && sql.includes('AND id_vendedor = ?')],
+    ['chat: bandeja de cliente', (sql) =>
+      sql.startsWith('SELECT c.id_conversacion') && sql.includes('no_leido.id_emisor = c.id_vendedor') && sql.includes('c.leido_cliente_hasta')],
+    ['chat: bandeja de vendedor', (sql) =>
+      sql.startsWith('SELECT c.id_conversacion') && sql.includes('no_leido.id_emisor = c.id_cliente') && sql.includes('c.leido_vendedor_hasta')],
+    ['chat: conteo de conversaciones de cliente', (sql) =>
+      sql.startsWith('SELECT COUNT(*) AS total FROM conversacion c WHERE c.id_cliente = ?')],
+    ['chat: conteo de conversaciones de vendedor', (sql) =>
+      sql.startsWith('SELECT COUNT(*) AS total FROM conversacion c WHERE c.id_vendedor = ?')],
+    ['chat: mensajes por cursor posterior', (sql) =>
+      sql.startsWith('SELECT CAST(id_mensaje AS CHAR)') && sql.includes('id_mensaje > ? ORDER BY id_mensaje ASC')],
+    ['chat: mensajes por cursor anterior', (sql) =>
+      sql.startsWith('SELECT CAST(id_mensaje AS CHAR)') && sql.includes('id_mensaje < ? ORDER BY id_mensaje DESC')],
+    ['chat: marcar leído por cliente', (sql) =>
+      sql.startsWith('UPDATE conversacion SET leido_cliente_hasta = GREATEST(leido_cliente_hasta, ?')],
+    ['chat: marcar leído por vendedor', (sql) =>
+      sql.startsWith('UPDATE conversacion SET leido_vendedor_hasta = GREATEST(leido_vendedor_hasta, ?')],
+    ['chat: no leídos de cliente', (sql) =>
+      sql.startsWith('SELECT COUNT(*) AS total FROM conversacion c JOIN mensaje') && sql.includes('c.id_cliente = ?') && sql.includes('c.leido_cliente_hasta')],
+    ['chat: no leídos de vendedor', (sql) =>
+      sql.startsWith('SELECT COUNT(*) AS total FROM conversacion c JOIN mensaje') && sql.includes('c.id_vendedor = ?') && sql.includes('c.leido_vendedor_hasta')],
+    ['chat: limpieza de mensajes', (sql) => sql.startsWith('DELETE FROM mensaje') && sql.includes('LIMIT 5000')],
+    ['chat: limpieza de conversaciones vacías', (sql) => sql.startsWith('DELETE FROM conversacion') && sql.includes('NOT EXISTS') && sql.includes('LIMIT 5000')],
   ];
   const capturadas = [];
   for (const [nombre, coincide] of formas) {
@@ -242,17 +299,11 @@ async function main() {
   const errores = [];
   try {
     const [[baseActual]] = await conexion.query('SELECT DATABASE() AS base_actual');
-    const [bases] = await conexion.query('SHOW DATABASES');
     const [[cantidadTablas]] = await conexion.query(
       `SELECT COUNT(*) AS total FROM information_schema.tables
        WHERE table_schema = DATABASE()`
     );
-    console.log(`Host: ${process.env.DB_HOST}`);
-    console.log(`Puerto: ${process.env.DB_PORT || 3306}`);
-    console.log(`Usuario: ${process.env.DB_USER}`);
-    console.log(`DB_NAME: ${process.env.DB_NAME}`);
-    console.log(`SELECT DATABASE(): ${baseActual.base_actual}`);
-    console.log(`SHOW DATABASES: ${bases.map((fila) => fila.Database).join(', ')}`);
+    console.log(`Base activa: ${baseActual.base_actual}`);
     console.log(`Tablas: ${cantidadTablas.total}`);
 
     for (let i = 0; i < consultas.length; i += 1) {
@@ -276,8 +327,8 @@ async function main() {
   }
 
   console.log(`SQL extraído y estático: ${unicas.length}`);
-  console.log(`Variantes generadas por controladores simulados: ${capturadas.length}`);
-  console.log(`Formas dinámicas ejercitadas: ${formasDinamicas.length}/9`);
+  console.log(`Consultas capturadas con controladores y servicios simulados: ${capturadas.length}`);
+  console.log(`Formas dinámicas capturadas y validadas: ${formasDinamicas.length}`);
   console.log(`Consultas totales preparadas (estáticas + capturadas): ${consultas.length}`);
   console.log(`Pasan PREPARE: ${pasan}`);
   console.log(`Fallan PREPARE: ${fallan}`);
