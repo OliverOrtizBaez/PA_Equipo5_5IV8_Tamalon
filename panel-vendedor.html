@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Panel Premium para vendedores de Tamalon.">
+    <title>Panel de vendedor | Tamalon</title>
+    <link rel="stylesheet" href="./css/style.css">
+    <link rel="stylesheet" href="./css/panel-vendedor.css">
+</head>
+<body class="seller-dashboard">
+    <aside class="seller-sidebar">
+        <a href="/" class="logo seller-logo">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                <path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 1 1 18 0Z"/><circle cx="12" cy="10" r="3"/>
+            </svg>
+            <span class="logo-text">Tamalon</span>
+        </a>
+        <div class="seller-identity">
+            <span class="seller-plan">Premium</span>
+            <strong id="seller-name">Cargando cuenta…</strong>
+            <span id="seller-type"></span>
+        </div>
+        <nav class="seller-nav" aria-label="Secciones del panel">
+            <button class="seller-nav-button active" type="button" data-section="messages">Mensajes <span id="unread-count" class="unread-badge" hidden>0</span></button>
+            <button class="seller-nav-button" type="button" data-section="statistics">Estadísticas</button>
+            <button class="seller-nav-button" type="button" data-section="catalogs">Catálogos</button>
+        </nav>
+        <button id="logout-button" class="seller-logout" type="button">Cerrar sesión</button>
+    </aside>
+
+    <main class="seller-main">
+        <header class="seller-page-header">
+            <div>
+                <span class="section-tag">Panel de vendedor</span>
+                <h1 id="page-title">Bandeja de entrada</h1>
+            </div>
+            <p id="panel-status" class="panel-status" role="status" aria-live="polite"></p>
+        </header>
+
+        <section id="section-messages" class="seller-section active" aria-label="Bandeja de mensajes">
+            <div class="inbox-layout">
+                <aside class="conversation-panel">
+                    <div class="panel-section-heading">
+                        <div>
+                            <h2>Conversaciones</h2>
+                            <p>Mensajes de tus clientes</p>
+                        </div>
+                        <button id="refresh-conversations" class="button button-light" type="button" aria-label="Actualizar conversaciones">Actualizar</button>
+                    </div>
+                    <div id="conversation-list" class="conversation-list" aria-live="polite">
+                        <p class="empty-state">Cargando conversaciones…</p>
+                    </div>
+                    <div class="conversation-pagination">
+                        <button id="previous-conversations" class="button button-light" type="button">Anterior</button>
+                        <span id="conversation-page">1</span>
+                        <button id="next-conversations" class="button button-light" type="button">Siguiente</button>
+                    </div>
+                </aside>
+                <section class="chat-panel" aria-label="Mensajes de la conversación">
+                    <div id="chat-placeholder" class="chat-placeholder">
+                        <span class="chat-placeholder-icon" aria-hidden="true">✉</span>
+                        <h2>Elige una conversación</h2>
+                        <p>Selecciona un cliente para ver y responder sus mensajes.</p>
+                    </div>
+                    <div id="chat-content" class="chat-content" hidden>
+                        <header class="chat-header">
+                            <div>
+                                <h2 id="chat-client-name"></h2>
+                                <span id="chat-refresh-note">Los mensajes se actualizan automáticamente</span>
+                            </div>
+                        </header>
+                        <div id="message-list" class="message-list" aria-live="polite"></div>
+                        <form id="message-form" class="message-form">
+                            <label class="sr-only" for="message-text">Escribe tu mensaje</label>
+                            <textarea id="message-text" name="texto" maxlength="500" rows="2" placeholder="Escribe un mensaje (máximo 500 caracteres)" required></textarea>
+                            <button class="button button-primary" type="submit">Enviar</button>
+                        </form>
+                    </div>
+                </section>
+            </div>
+        </section>
+
+        <section id="section-statistics" class="seller-section" aria-label="Estadísticas">
+            <form id="statistics-filter" class="filter-panel">
+                <label>Desde <input id="statistics-from" name="desde" type="date" required></label>
+                <label>Hasta <input id="statistics-to" name="hasta" type="date" required></label>
+                <button class="button button-primary" type="submit">Consultar</button>
+            </form>
+            <div class="metric-grid">
+                <article class="metric-card"><span>Visitas del periodo</span><strong id="metric-visits">—</strong><small id="metric-visits-change"></small></article>
+                <article class="metric-card"><span>Favoritos</span><strong id="metric-favorites">—</strong><small id="metric-new-favorites"></small></article>
+                <article class="metric-card"><span>Horas en ruta</span><strong id="metric-hours">—</strong><small>En el periodo seleccionado</small></article>
+                <article class="metric-card"><span>Kilómetros recorridos</span><strong id="metric-km">—</strong><small>En el periodo seleccionado</small></article>
+            </div>
+            <div class="chart-grid">
+                <article class="chart-card"><h2>Horas en ruta por día</h2><canvas id="chart-hours" aria-label="Horas en ruta por día" role="img"></canvas></article>
+                <article class="chart-card"><h2>Kilómetros por día</h2><canvas id="chart-km" aria-label="Kilómetros recorridos por día" role="img"></canvas></article>
+                <article class="chart-card"><h2>Visitas por hora</h2><canvas id="chart-hours-visits" aria-label="Visitas por hora" role="img"></canvas></article>
+                <article class="chart-card"><h2>Visitas por día de la semana</h2><canvas id="chart-week-visits" aria-label="Visitas por día de la semana" role="img"></canvas></article>
+            </div>
+            <div class="chart-grid chart-grid-bottom">
+                <article class="chart-card"><h2>Productos más vistos</h2><div id="top-products" class="ranked-list"><p class="empty-state">Selecciona un periodo.</p></div></article>
+                <article class="chart-card"><h2>Productos sin vistas</h2><div id="unseen-products" class="ranked-list"><p class="empty-state">Selecciona un periodo.</p></div></article>
+            </div>
+        </section>
+
+        <section id="section-catalogs" class="seller-section" aria-label="Administrar catálogos">
+            <form id="create-catalog-form" class="create-catalog-form">
+                <label for="new-catalog-name">Nuevo catálogo</label>
+                <input id="new-catalog-name" name="nombre" maxlength="50" required placeholder="Nombre del catálogo">
+                <button class="button button-primary" type="submit">Crear catálogo</button>
+            </form>
+            <div id="catalog-list" class="catalog-list">
+                <p class="empty-state">Cargando catálogos…</p>
+            </div>
+        </section>
+    </main>
+
+    <dialog id="product-dialog" class="product-dialog">
+        <form id="product-form">
+            <div class="panel-section-heading">
+                <div><span class="section-tag">Catálogo</span><h2 id="product-dialog-title">Nuevo producto</h2></div>
+                <button id="close-product-dialog" class="dialog-close" type="button" aria-label="Cerrar">×</button>
+            </div>
+            <input id="product-id" type="hidden">
+            <input id="product-catalog-id" type="hidden">
+            <label>Nombre<input name="nombre" maxlength="60" required></label>
+            <label>Descripción<textarea name="descripcion" maxlength="300" rows="3" required></textarea></label>
+            <label>Precio (MXN)<input name="precio" type="number" min="0.01" max="99999.99" step="0.01" required></label>
+            <label>Categoría<select name="id_categoria" required></select></label>
+            <label>Imagen (URL segura de Cloudinary)<input name="imagen" type="url" maxlength="2048"></label>
+            <label id="product-visibility-field" class="checkbox-label"><input name="visible" type="checkbox" checked> Visible para los clientes</label>
+            <p id="product-form-message" class="seller-message" role="status" aria-live="polite"></p>
+            <div class="dialog-actions">
+                <button class="button button-light" id="cancel-product-dialog" type="button">Cancelar</button>
+                <button class="button button-primary" type="submit">Guardar producto</button>
+            </div>
+        </form>
+    </dialog>
+
+    <script src="/html/sesion-ws.js"></script>
+    <script src="/html/panel-vendedor.js"></script>
+</body>
+</html>

@@ -96,6 +96,29 @@ const obtenerPorCatalogo = asyncHandler(async (req, res) => {
   res.json({ productos: productos.map((producto) => ({ ...producto, visible: Boolean(producto.visible) })) });
 });
 
+const obtenerMiosPorCatalogo = asyncHandler(async (req, res) => {
+  exigirVendedor(req);
+  const idCatalogo = idValido(req.params.catalogoId, 'Identificador de catálogo');
+  const [[catalogo]] = await pool.query(
+    `SELECT c.id_catalogo
+       FROM catalogo c
+      WHERE c.id_catalogo = ? AND c.id_vendedor = ?`,
+    [idCatalogo, req.usuario.id]
+  );
+  if (!catalogo) throw new ErrorHttp(404, 'No se encontró el catálogo de tu cuenta');
+
+  const [productos] = await pool.query(
+    `SELECT p.id_producto, p.id_catalogo, p.id_categoria, cp.nombre AS categoria,
+            p.nombre, p.descripcion, p.precio, p.imagen, p.visible
+       FROM producto p
+       JOIN categoria_producto cp ON cp.id_categoria = p.id_categoria
+      WHERE p.id_catalogo = ?
+      ORDER BY p.fecha_creacion, p.id_producto`,
+    [idCatalogo]
+  );
+  res.json({ productos: productos.map((producto) => ({ ...producto, visible: Boolean(producto.visible) })) });
+});
+
 const crearProducto = asyncHandler(async (req, res) => {
   exigirVendedor(req);
   const idCatalogo = idValido(req.params.catalogoId, 'Identificador de catálogo');
@@ -206,4 +229,11 @@ const eliminarProducto = asyncHandler(async (req, res) => {
   res.status(204).end();
 });
 
-module.exports = { obtenerPorCatalogo, crearProducto, actualizarProducto, eliminarProducto, validarImagen };
+module.exports = {
+  obtenerPorCatalogo,
+  obtenerMiosPorCatalogo,
+  crearProducto,
+  actualizarProducto,
+  eliminarProducto,
+  validarImagen,
+};

@@ -102,16 +102,38 @@ async function crearCatalogoEjemplo(idVendedor, idTipo, clave) {
 (async () => {
   try {
     const adminId = await crearAdmin();
-    const vendedores = [
-      { clave: 'ropavejero', nombre: 'Rosa', apellidos: 'Vende Todo', correo: 'seed.ropavejero@example.test', premium: true },
-      { clave: 'limpieza', nombre: 'Luis', apellidos: 'Limpieza', correo: 'seed.limpieza@example.test', premium: false },
-      { clave: 'fruta_verdura', nombre: 'María', apellidos: 'Frutería', correo: 'seed.frutas@example.test', premium: false },
+    const [tiposVendedor] = await pool.query(
+      'SELECT clave FROM tipo_vendedor WHERE activo = 1 ORDER BY id_tipo_vendedor'
+    );
+    const perfiles = [
+      { nombre: 'Rosa', apellidos: 'Vende Todo' },
+      { nombre: 'Luis', apellidos: 'Comerciante' },
+      { nombre: 'María', apellidos: 'Emprendedora' },
     ];
+    const correosExistentes = {
+      ropavejero: ['seed.ropavejero@example.test'],
+      limpieza: ['seed.limpieza@example.test'],
+      fruta_verdura: ['seed.frutas@example.test'],
+    };
     const idsVendedores = [];
-    for (const vendedor of vendedores) idsVendedores.push(await crearVendedor(vendedor));
+    for (const { clave } of tiposVendedor) {
+      for (let indice = 0; indice < perfiles.length; indice += 1) {
+        const perfil = perfiles[indice];
+        const correo = correosExistentes[clave]?.[indice] || `seed.${clave}.${indice + 1}@example.test`;
+        idsVendedores.push(await crearVendedor({
+          clave,
+          ...perfil,
+          correo,
+          premium: clave === 'ropavejero' && indice === 0,
+        }));
+      }
+    }
     const clientes = [
       { nombre: 'Carlos', apellidos: 'Cliente Uno', correo: 'seed.cliente1@example.test' },
       { nombre: 'Elena', apellidos: 'Cliente Dos', correo: 'seed.cliente2@example.test' },
+      { nombre: 'Ana', apellidos: 'Cliente Tres', correo: 'seed.cliente3@example.test' },
+      { nombre: 'Miguel', apellidos: 'Cliente Cuatro', correo: 'seed.cliente4@example.test' },
+      { nombre: 'Sofía', apellidos: 'Cliente Cinco', correo: 'seed.cliente5@example.test' },
     ];
     const idsClientes = [];
     for (const cliente of clientes) {

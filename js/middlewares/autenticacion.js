@@ -1,6 +1,7 @@
 const MSG = require('../utils/mensajes');
-const { asyncHandler } = require('../utils/errores');
+const { ErrorHttp, asyncHandler } = require('../utils/errores');
 const sesiones = require('../services/sesionesService');
+const { TIPOS } = require('../config/constantes');
 
 /**
  * Valida el token Bearer (JWT firmado + sesion viva en la tabla sesion, RF2.1) y rechaza cuentas
@@ -17,6 +18,7 @@ const verificarSesion = asyncHandler(async (req, res, next) => {
   req.idSesion = s.idSesion;
   req.jti = s.jti;
   req.usuario = s.usuario;
+  req.perfil = s.perfil;
   next();
 });
 
@@ -49,7 +51,17 @@ const verificarTipo = (...tiposPermitidos) => (req, res, next) => {
   next();
 };
 
+const verificarVendedorPremium = (req, res, next) => {
+  if (!req.usuario || req.usuario.tipo !== TIPOS.VENDEDOR) {
+    return next(new ErrorHttp(403, MSG.SIN_PERMISO));
+  }
+  if (!req.usuario.esPremium) {
+    return next(new ErrorHttp(403, 'Premium requerido', { codigo: 'PREMIUM_REQUERIDO' }));
+  }
+  next();
+};
+
 module.exports = {
   verificarSesion, verificarSesionOpcional, verificarRol, verificarTipo,
-  reactivarSiVencio: sesiones.reactivarSiVencio,
+  verificarVendedorPremium, reactivarSiVencio: sesiones.reactivarSiVencio,
 };

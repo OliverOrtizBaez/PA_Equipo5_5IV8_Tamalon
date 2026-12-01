@@ -21,6 +21,7 @@ const imagenesRoutes = require('./js/routes/imagenesRoutes');
 const rutasRoutes = require('./js/routes/rutasRoutes');
 const dispositivosRoutes = require('./js/routes/dispositivosRoutes');
 const chatRoutes = require('./js/routes/chatRoutes');
+const panelVendedorRoutes = require('./js/routes/panelVendedorRoutes');
 const { noEncontrado, manejadorErrores } = require('./js/middlewares/errores');
 const { iniciarJobs } = require('./js/jobs');
 const { iniciarWebSocket } = require('./js/ws/authSocket');
@@ -61,6 +62,7 @@ app.use('/api/imagenes', imagenesRoutes);
 app.use('/api/rutas', rutasRoutes);
 app.use('/api/dispositivos', dispositivosRoutes);
 app.use('/api/chat', chatRoutes);
+app.use('/api/panel-vendedor', panelVendedorRoutes);
 app.use('/api', noEncontrado);
 
 app.use('/css', express.static(path.join(__dirname, 'css')));

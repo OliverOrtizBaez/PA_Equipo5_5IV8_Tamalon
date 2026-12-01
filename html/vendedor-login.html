@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Acceso al panel Premium para vendedores de Tamalon.">
+    <title>Panel de vendedor | Tamalon</title>
+    <link rel="stylesheet" href="../css/style.css">
+    <link rel="stylesheet" href="../css/panel-vendedor.css">
+</head>
+<body class="seller-login-page">
+    <main class="seller-login-card">
+        <a href="/" class="logo">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                <path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 1 1 18 0Z"/><circle cx="12" cy="10" r="3"/>
+            </svg>
+            <span class="logo-text">Tamalon</span>
+        </a>
+        <span class="section-tag">Espacio para vendedores</span>
+        <h1>Tu negocio, en un solo lugar</h1>
+        <p class="quienes-body">Inicia sesión con tu cuenta de vendedor Premium para revisar mensajes, estadísticas y catálogos.</p>
+        <form id="seller-login-form">
+            <div class="field">
+                <label for="correo">Correo electrónico</label>
+                <input id="correo" name="correo" type="email" autocomplete="email" maxlength="100" required>
+            </div>
+            <div class="field">
+                <label for="contrasena">Contraseña</label>
+                <input id="contrasena" name="contrasena" type="password" autocomplete="current-password" maxlength="64" required>
+            </div>
+            <button class="btn-submit" type="submit">Entrar al panel</button>
+            <p id="seller-login-message" class="seller-message" role="status" aria-live="polite"></p>
+        </form>
+        <a href="../" class="seller-back-link">Volver a Tamalon</a>
+    </main>
+    <script src="./sesion-ws.js"></script>
+    <script src="./vendedor-login.js"></script>
+</body>
+</html>

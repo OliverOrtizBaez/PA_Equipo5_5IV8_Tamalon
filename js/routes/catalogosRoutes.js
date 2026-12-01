@@ -11,6 +11,7 @@ router.put('/:id', verificarSesion, catalogo.actualizarCatalogo);
 router.delete('/:id', verificarSesion, catalogo.eliminarCatalogo);
 
 // Rutas de Productos
+router.get('/mios/:catalogoId/productos', verificarSesion, producto.obtenerMiosPorCatalogo);
 router.get('/:catalogoId/productos', producto.obtenerPorCatalogo);
 router.post('/:catalogoId/productos', verificarSesion, producto.crearProducto); // Validar límite (Gratuito: 10, Premium: 50)
 router.put('/productos/:id', verificarSesion, producto.actualizarProducto);
