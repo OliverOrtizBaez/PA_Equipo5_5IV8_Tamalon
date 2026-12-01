@@ -64,6 +64,19 @@
     }).format(fecha);
   }
 
+  function ordenarMensajesPorFecha(mensajes) {
+    return [...mensajes].sort((a, b) => {
+      const fechaA = Date.parse(a.fecha);
+      const fechaB = Date.parse(b.fecha);
+      if (Number.isFinite(fechaA) && Number.isFinite(fechaB) && fechaA !== fechaB) {
+        return fechaA - fechaB;
+      }
+      const idA = BigInt(a.id_mensaje);
+      const idB = BigInt(b.id_mensaje);
+      return idA < idB ? -1 : idA > idB ? 1 : 0;
+    });
+  }
+
   function cambiarSeccion(nombre) {
     seccionActual = nombre;
     document.querySelectorAll('.seller-nav-button').forEach((boton) => {
@@ -176,10 +189,11 @@
     try {
       const datos = await api(`/api/chat/conversaciones/${conversacionActual}/mensajes?limite=50`);
       const lista = document.getElementById('message-list');
-      if (!datos.mensajes.length) {
+      const mensajes = ordenarMensajesPorFecha(datos.mensajes);
+      if (!mensajes.length) {
         lista.innerHTML = '<p class="empty-state">Aún no hay mensajes.</p>';
       } else {
-        lista.innerHTML = datos.mensajes.map((mensaje) => `<article class="message-bubble${mensaje.es_mio ? ' mine' : ''}">
+        lista.innerHTML = mensajes.map((mensaje) => `<article class="message-bubble${mensaje.es_mio ? ' mine' : ''}">
           ${escapar(mensaje.texto)}<time class="message-time">${escapar(fechaCorta(mensaje.fecha))}</time>
         </article>`).join('');
         lista.scrollTop = lista.scrollHeight;

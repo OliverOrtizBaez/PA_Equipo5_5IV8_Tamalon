@@ -29,6 +29,7 @@ import com.tamalon.app.network.SesionSocket;
 import com.tamalon.app.service.AutenticacionService;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 import retrofit2.Call;
@@ -54,6 +55,12 @@ public class ChatActivity extends AppCompatActivity implements SesionSocket.Chat
     private ImageView ivAvatar;
     private ChatAdapter adapter;
     private long solicitudMensajes = 0;
+
+    static void ordenarMensajesPorFecha(List<ChatMensajeDto> mensajes) {
+        mensajes.sort(Comparator
+                .comparing((ChatMensajeDto mensaje) -> mensaje.fecha, Comparator.nullsFirst(String::compareTo))
+                .thenComparingLong(mensaje -> mensaje.idMensaje));
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -209,6 +216,7 @@ public class ChatActivity extends AppCompatActivity implements SesionSocket.Chat
         public void setItems(List<ChatMensajeDto> list) {
             items.clear();
             if (list != null) items.addAll(list);
+            ordenarMensajesPorFecha(items);
             notifyDataSetChanged();
         }
 
@@ -224,6 +232,7 @@ public class ChatActivity extends AppCompatActivity implements SesionSocket.Chat
                 }
                 if (!existe) items.add(m);
             }
+            ordenarMensajesPorFecha(items);
             notifyDataSetChanged();
         }
 
