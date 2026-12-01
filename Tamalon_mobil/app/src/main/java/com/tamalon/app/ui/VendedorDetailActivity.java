@@ -16,6 +16,7 @@ import com.tamalon.app.network.ApiErrorHelper;
 import com.tamalon.app.network.ChatConversacionRequest;
 import com.tamalon.app.network.ChatConversacionIniciadaResponse;
 import com.tamalon.app.network.EventoRequest;
+import com.tamalon.app.network.FavoritosConteoResponse;
 import com.tamalon.app.network.VendedorListaDto;
 import com.tamalon.app.network.VendedoresListaResponse;
 import com.tamalon.app.repository.UsuarioRepository;
@@ -89,6 +90,38 @@ public class VendedorDetailActivity extends AppCompatActivity {
                 cargarFotoDesdeApi(avatarView);
             });
         });
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        cargarConteoFavoritos();
+    }
+
+    /** Cuántos clientes tienen a este vendedor como favorito (se refresca al volver a la pantalla). */
+    private void cargarConteoFavoritos() {
+        if (vendedorId <= 0) return;
+        ApiClient.getApiService(this).obtenerConteoFavoritos(vendedorId).enqueue(new Callback<FavoritosConteoResponse>() {
+            @Override
+            public void onResponse(@NonNull Call<FavoritosConteoResponse> call, @NonNull Response<FavoritosConteoResponse> response) {
+                if (isFinishing() || isDestroyed()) return;
+                if (response.isSuccessful() && response.body() != null) {
+                    int n = response.body().totalFavoritos;
+                    mostrarConteoFavoritos(getResources().getQuantityString(R.plurals.vendor_favorites_count, n, n));
+                } else {
+                    mostrarConteoFavoritos(getString(R.string.vendor_favorites_unavailable));
+                }
+            }
+            @Override
+            public void onFailure(@NonNull Call<FavoritosConteoResponse> call, @NonNull Throwable t) {
+                if (isFinishing() || isDestroyed()) return;
+                mostrarConteoFavoritos(getString(R.string.vendor_favorites_unavailable));
+            }
+        });
+    }
+
+    private void mostrarConteoFavoritos(String texto) {
+        TextView tv = findViewById(R.id.vendor_favorites_count);
+        if (tv != null) tv.setText(texto);
     }
 
     private void cargarFotoDesdeApi(ImageView avatarView) {

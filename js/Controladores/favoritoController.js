@@ -38,6 +38,25 @@ const verificarEsFavorito = asyncHandler(async (req, res) => {
   res.json({ es_favorito: Boolean(fila) });
 });
 
+const contarFavoritosVendedor = asyncHandler(async (req, res) => {
+  validarCliente(req);
+  const idVendedor = leerIdVendedor(req.params.vendedorId);
+  const [[vendedor]] = await pool.query(
+    `SELECT 1 FROM vendedor v JOIN usuario u ON u.id_usuario = v.id_vendedor
+      WHERE v.id_vendedor = ? AND u.id_estado_cuenta = 1 LIMIT 1`,
+    [idVendedor]
+  );
+  if (!vendedor) {
+    throw new ErrorHttp(404, 'No se encontró una cuenta de vendedor con ese identificador');
+  }
+
+  const [[{ total }]] = await pool.query(
+    'SELECT COUNT(*) AS total FROM favorito WHERE id_vendedor = ?',
+    [idVendedor]
+  );
+  res.json({ id_vendedor: idVendedor, total_favoritos: Number(total) });
+});
+
 const agregarFavorito = asyncHandler(async (req, res) => {
   validarCliente(req);
   const idVendedor = leerIdVendedor(req.params.vendedorId);
@@ -105,4 +124,10 @@ const eliminarFavorito = asyncHandler(async (req, res) => {
   res.json({ mensaje: 'Vendedor eliminado de favoritos' });
 });
 
-module.exports = { obtenerFavoritosCliente, verificarEsFavorito, agregarFavorito, eliminarFavorito };
+module.exports = {
+  obtenerFavoritosCliente,
+  verificarEsFavorito,
+  contarFavoritosVendedor,
+  agregarFavorito,
+  eliminarFavorito,
+};

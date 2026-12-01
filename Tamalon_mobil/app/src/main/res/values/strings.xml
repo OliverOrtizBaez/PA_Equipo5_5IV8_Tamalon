@@ -428,6 +428,12 @@
     <string name="pago_mercadopago_btn">Continuar con Mercado Pago</string>
     <string name="pago_security_note">El pago se procesará mediante el proveedor seguro cuando esté disponible.</string>
     <string name="vendor_categories_label">Categorías</string>
+    <string name="vendor_favorites_label">FAVORITO DE</string>
+    <string name="vendor_favorites_unavailable">—</string>
+    <plurals name="vendor_favorites_count">
+        <item quantity="one">%d persona</item>
+        <item quantity="other">%d personas</item>
+    </plurals>
 
     <!-- Pago Simulado -->
     <string name="pago_aviso_simulado">Pago simulado: no se realiza ningún cobro</string>

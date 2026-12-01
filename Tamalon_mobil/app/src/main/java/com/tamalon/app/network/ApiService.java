@@ -134,6 +134,9 @@ public interface ApiService {
     @DELETE("api/favoritos/{vendedor_id}")
     Call<Void> eliminarFavorito(@Path("vendedor_id") int vendedorId);
 
+    @GET("api/favoritos/conteo/{vendedor_id}")
+    Call<FavoritosConteoResponse> obtenerConteoFavoritos(@Path("vendedor_id") int vendedorId);
+
     // Soporte y Reportes
     @POST("api/soporte/reportes")
     Call<ReporteResponse> enviarReporte(@Body CrearReporteRequest request);
