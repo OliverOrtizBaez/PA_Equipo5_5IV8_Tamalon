@@ -23,9 +23,10 @@ function leerIdConversacion(valor) {
   return id;
 }
 
-function leerCursor(valor) {
+function leerCursor(valor, { permitirCero = false } = {}) {
   const texto = String(valor);
-  if (!/^[1-9]\d{0,18}$/.test(texto)) throw new ErrorValidacion([MSG.CHAT_CURSOR_INVALIDO]);
+  const formato = permitirCero ? /^(?:0|[1-9]\d{0,18})$/ : /^[1-9]\d{0,18}$/;
+  if (!formato.test(texto)) throw new ErrorValidacion([MSG.CHAT_CURSOR_INVALIDO]);
   const id = BigInt(texto);
   if (id > MAX_ID_BIGINT) throw new ErrorValidacion([MSG.CHAT_CURSOR_INVALIDO]);
   return texto;
@@ -221,7 +222,7 @@ async function listarMensajes(actor, valorIdConversacion, query = {}) {
   if (limite === null || limite > C.CHAT_LIMITE_MENSAJES_MAX) {
     throw new ErrorValidacion([MSG.CHAT_LIMITE_MENSAJES_INVALIDO]);
   }
-  const cursor = tieneDespues ? leerCursor(query.despues_de)
+  const cursor = tieneDespues ? leerCursor(query.despues_de, { permitirCero: true })
     : tieneAntes ? leerCursor(query.antes_de) : null;
 
   await buscarConversacion(pool, idConversacion, actor);

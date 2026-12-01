@@ -365,6 +365,23 @@ test('paginación despues_de conserva orden ascendente y reporta si hay mensajes
   assert.ok(consultas.some(({ sql }) => sql.startsWith('UPDATE conversacion')));
 });
 
+test('despues_de=0 permite cargar mensajes nuevos en una conversación inicialmente vacía', async () => {
+  queryHandler = async (sql) => {
+    if (sql.includes('FROM conversacion') && sql.includes('WHERE id_conversacion = ?')) {
+      return [[{ id_conversacion: 12, id_cliente: 3, id_vendedor: 7 }]];
+    }
+    if (sql.includes('FROM mensaje') && sql.includes('ORDER BY id_mensaje ASC')) {
+      return [[{ id_mensaje: '91', id_emisor: 7, texto: 'Mensaje desde web', fecha: new Date() }]];
+    }
+    if (sql.startsWith('SELECT 1 AS existe FROM mensaje')) return [[]];
+    if (sql.startsWith('UPDATE conversacion')) return [{ affectedRows: 1 }];
+    throw new Error(`Consulta inesperada: ${sql}`);
+  };
+  const resultado = await pedir('/conversaciones/12/mensajes?despues_de=0');
+  assert.equal(resultado.status, 200);
+  assert.deepEqual(resultado.cuerpo.mensajes.map((fila) => fila.texto), ['Mensaje desde web']);
+});
+
 test('no-leidos suma mensajes ajenos y consultar mensajes marca leído hasta el mayor ID', async () => {
   let marcaActualizada;
   queryHandler = async (sql, params = []) => {
