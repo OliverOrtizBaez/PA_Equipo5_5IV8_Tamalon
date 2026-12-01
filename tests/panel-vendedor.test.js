@@ -1,5 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const express = require('express');
+const http = require('node:http');
 const path = require('node:path');
 
 let queryHandler;
@@ -14,6 +16,22 @@ require.cache[dbPath] = {
 
 const { verificarVendedorPremium } = require('../js/middlewares/autenticacion');
 const producto = require('../js/Controladores/productoController');
+
+test('Express sirve el panel desde la ruta /html/panel-vendedor.html', async () => {
+  const app = express();
+  app.use('/html', express.static(path.resolve(__dirname, '../html')));
+  const server = http.createServer(app);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const response = await fetch(`http://127.0.0.1:${server.address().port}/html/panel-vendedor.html`);
+    const html = await response.text();
+    assert.equal(response.status, 200);
+    assert.ok(html.includes('../css/panel-vendedor.css'));
+    assert.ok(html.includes('/html/panel-vendedor.js'));
+  } finally {
+    await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
 
 async function llamar(handler, req) {
   const res = {
