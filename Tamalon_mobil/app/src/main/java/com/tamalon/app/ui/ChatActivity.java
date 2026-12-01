@@ -53,7 +53,7 @@ public class ChatActivity extends AppCompatActivity implements SesionSocket.Chat
     private ProgressBar progressBar;
     private ImageView ivAvatar;
     private ChatAdapter adapter;
-    private long ultimoMensajeId = 0;
+    private long solicitudMensajes = 0;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -104,27 +104,30 @@ public class ChatActivity extends AppCompatActivity implements SesionSocket.Chat
         }
 
         SesionSocket.getInstance(this).setChatListener(this);
-        cargarMensajes(null);
     }
 
-    private void cargarMensajes(Long despuesDe) {
-        if (progressBar != null && despuesDe == null) progressBar.setVisibility(View.VISIBLE);
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (apiService != null && idConversacion > 0) {
+            cargarMensajes();
+        }
+    }
 
-        apiService.obtenerMensajesConversacion(idConversacion, 50, null, despuesDe).enqueue(new Callback<ChatMensajesResponse>() {
+    private void cargarMensajes() {
+        long solicitud = ++solicitudMensajes;
+        if (progressBar != null) progressBar.setVisibility(View.VISIBLE);
+
+        apiService.obtenerMensajesConversacion(idConversacion, 50, null, null).enqueue(new Callback<ChatMensajesResponse>() {
             @Override
             public void onResponse(@NonNull Call<ChatMensajesResponse> call, @NonNull Response<ChatMensajesResponse> response) {
-                if (isFinishing() || isDestroyed()) return;
+                if (isFinishing() || isDestroyed() || solicitud != solicitudMensajes) return;
                 if (progressBar != null) progressBar.setVisibility(View.GONE);
 
                 if (response.isSuccessful() && response.body() != null) {
                     List<ChatMensajeDto> lista = response.body().mensajes;
-                    if (lista != null && !lista.isEmpty()) {
-                        if (despuesDe == null) {
-                            adapter.setItems(lista);
-                        } else {
-                            adapter.agregarMensajesNuevos(lista);
-                        }
-                        ultimoMensajeId = lista.get(lista.size() - 1).idMensaje;
+                    if (lista != null) {
+                        adapter.setItems(lista);
                         if (recyclerView != null && !lista.isEmpty()) {
                             recyclerView.scrollToPosition(adapter.getItemCount() - 1);
                         }
@@ -144,7 +147,7 @@ public class ChatActivity extends AppCompatActivity implements SesionSocket.Chat
 
             @Override
             public void onFailure(@NonNull Call<ChatMensajesResponse> call, @NonNull Throwable t) {
-                if (isFinishing() || isDestroyed()) return;
+                if (isFinishing() || isDestroyed() || solicitud != solicitudMensajes) return;
                 if (progressBar != null) progressBar.setVisibility(View.GONE);
                 String err = ApiErrorHelper.parseError(ChatActivity.this, t, null);
                 Toast.makeText(ChatActivity.this, err, Toast.LENGTH_LONG).show();
@@ -172,7 +175,6 @@ public class ChatActivity extends AppCompatActivity implements SesionSocket.Chat
                     List<ChatMensajeDto> unMensaje = new ArrayList<>();
                     unMensaje.add(response.body().mensaje);
                     adapter.agregarMensajesNuevos(unMensaje);
-                    ultimoMensajeId = response.body().mensaje.idMensaje;
                     if (recyclerView != null) {
                         recyclerView.scrollToPosition(adapter.getItemCount() - 1);
                     }
@@ -197,7 +199,7 @@ public class ChatActivity extends AppCompatActivity implements SesionSocket.Chat
     @Override
     public void onChatMessageReceived(int idConv, long idMensaje) {
         if (idConv == idConversacion) {
-            runOnUiThread(() -> cargarMensajes(ultimoMensajeId));
+            runOnUiThread(this::cargarMensajes);
         }
     }
 
