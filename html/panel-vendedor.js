@@ -78,6 +78,7 @@
   }
 
   function cambiarSeccion(nombre) {
+    aviso('');
     seccionActual = nombre;
     document.querySelectorAll('.seller-nav-button').forEach((boton) => {
       boton.classList.toggle('active', boton.dataset.section === nombre);
