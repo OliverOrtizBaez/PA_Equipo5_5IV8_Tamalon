@@ -497,6 +497,29 @@ test('cliente web: escuchar() avisa en el acto cuando se revoca la sesion', asyn
   canal.cerrar();
 });
 
+test('cliente web: escuchar() entrega avisos de mensajes nuevos al panel', async () => {
+  const { token } = await TamalonSesion.login(datosLogin());
+  const mensajes = [];
+  const canal = TamalonSesion.escuchar({
+    getToken: () => token,
+    onRevocada: () => {},
+    onMensaje: (mensaje) => mensajes.push(mensaje),
+  });
+  await esperar(250);
+  require('../js/ws/hub').enviarAUsuario(1, {
+    type: 'chat_message',
+    id_conversacion: 24,
+    id_mensaje: 85,
+  });
+  await esperar(100);
+  assert.deepEqual(mensajes, [{
+    type: 'chat_message',
+    id_conversacion: 24,
+    id_mensaje: 85,
+  }]);
+  canal.cerrar();
+});
+
 test('cliente web: escuchar() con un token ya revocado avisa al conectar (no se pierde la revocacion)', async () => {
   const { token } = await TamalonSesion.login(datosLogin());
   bd.sesiones.length = 0; // se revoco mientras la pagina estaba cerrada o sin red

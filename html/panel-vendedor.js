@@ -19,7 +19,9 @@
   let totalConversaciones = 0;
   let conversacionActual = null;
   let cargandoConversaciones = false;
+  let conversacionesPendientes = false;
   let cargandoMensajes = false;
+  let mensajesPendientes = false;
   let categorias = [];
   let estadisticasActuales = null;
 
@@ -109,7 +111,10 @@
   }
 
   async function cargarConversaciones() {
-    if (cargandoConversaciones) return;
+    if (cargandoConversaciones) {
+      conversacionesPendientes = true;
+      return;
+    }
     cargandoConversaciones = true;
     try {
       const [datos, noLeidos] = await Promise.all([
@@ -145,6 +150,10 @@
       }
     } finally {
       cargandoConversaciones = false;
+      if (conversacionesPendientes) {
+        conversacionesPendientes = false;
+        setTimeout(() => cargarConversaciones().catch((error) => aviso(error.message, true)), 0);
+      }
     }
   }
 
@@ -158,7 +167,11 @@
   }
 
   async function cargarMensajes() {
-    if (conversacionActual === null || cargandoMensajes) return;
+    if (conversacionActual === null) return;
+    if (cargandoMensajes) {
+      mensajesPendientes = true;
+      return;
+    }
     cargandoMensajes = true;
     try {
       const datos = await api(`/api/chat/conversaciones/${conversacionActual}/mensajes?limite=50`);
@@ -177,6 +190,18 @@
       }
     } finally {
       cargandoMensajes = false;
+      if (mensajesPendientes) {
+        mensajesPendientes = false;
+        setTimeout(() => cargarMensajes().catch((error) => aviso(error.message, true)), 0);
+      }
+    }
+  }
+
+  function actualizarPorMensaje(mensaje) {
+    if (mensaje.type !== 'chat_message') return;
+    cargarConversaciones().catch((error) => aviso(error.message, true));
+    if (Number(mensaje.id_conversacion) === conversacionActual) {
+      cargarMensajes().catch((error) => aviso(error.message, true));
     }
   }
 
@@ -555,6 +580,7 @@
     establecerRangoInicial();
     sesionWebSocket = TamalonSesion.escuchar({
       getToken: token,
+      onMensaje: actualizarPorMensaje,
       onRevocada(_motivo, mensaje) {
         aviso(mensaje || 'La sesión ya no es válida.', true);
         localStorage.removeItem('token');
@@ -566,12 +592,12 @@
       if (document.visibilityState === 'visible' && seccionActual === 'messages') {
         cargarConversaciones().catch((error) => aviso(error.message, true));
       }
-    }, 12000);
+    }, 30000);
     setInterval(() => {
       if (document.visibilityState === 'visible' && seccionActual === 'messages' && conversacionActual !== null) {
         cargarMensajes().catch((error) => aviso(error.message, true));
       }
-    }, 5000);
+    }, 30000);
   })().catch((error) => aviso(error.message, true));
 
   window.addEventListener('resize', () => {

@@ -2,7 +2,7 @@
 //   TamalonSesion.login({ correo, contrasena, zona_horaria })
 //       Inicia sesion por WebSocket. Si el WebSocket no se puede abrir (o se corta antes de
 //       responder) hace el mismo login por HTTP (POST /api/auth/login). Resuelve { token, expira, usuario }.
-//   TamalonSesion.escuchar({ getToken, onRevocada })
+//   TamalonSesion.escuchar({ getToken, onRevocada, onMensaje })
 //       Abre el canal con el JWT y avisa en el instante en que el servidor revoca la sesion
 //       (suspension, contrasena cambiada, logout en otra pestana, expiracion). Reconecta solo si
 //       se cae la red; al reconectar el servidor revalida el token, asi que no se pierde ninguna revocacion.
@@ -80,7 +80,7 @@
     });
   }
 
-  function escuchar({ getToken, onRevocada }) {
+  function escuchar({ getToken, onRevocada, onMensaje }) {
     let ws = null;
     let cerrado = false;
     let intento = 0;
@@ -113,6 +113,7 @@
         const m = parsear(ev.data);
         if (!m) return;
         if (m.type === 'auth_ok') intento = 0;
+        else if (m.type === 'chat_message' && typeof onMensaje === 'function') onMensaje(m);
         else if (m.type === 'session_revoked') revocar(m.motivo, m.mensaje);
         else if (m.type === 'auth_error' && (m.status === 401 || m.status === 403)) {
           revocar(m.status === 403 ? 'suspendido' : 'sesion_invalida', m.mensaje);
