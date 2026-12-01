@@ -96,6 +96,34 @@ const obtenerPorCatalogo = asyncHandler(async (req, res) => {
   res.json({ productos: productos.map((producto) => ({ ...producto, visible: Boolean(producto.visible) })) });
 });
 
+const obtenerPorVendedor = asyncHandler(async (req, res) => {
+  const idVendedor = idValido(req.params.id, 'Identificador de vendedor');
+  const [[vendedor]] = await pool.query(
+    `SELECT 1
+       FROM vendedor v
+       JOIN usuario u ON u.id_usuario = v.id_vendedor
+      WHERE v.id_vendedor = ? AND u.id_estado_cuenta = 1
+      LIMIT 1`,
+    [idVendedor]
+  );
+  if (!vendedor) throw new ErrorHttp(404, 'No se encontró una cuenta de vendedor con ese identificador');
+
+  const [productos] = await pool.query(
+    `SELECT p.id_producto, p.id_catalogo, p.id_categoria, cp.nombre AS categoria,
+            p.nombre, p.descripcion, p.precio, p.imagen, p.visible
+       FROM producto p
+       JOIN catalogo c ON c.id_catalogo = p.id_catalogo
+       JOIN vendedor v ON v.id_vendedor = c.id_vendedor
+       JOIN usuario u ON u.id_usuario = v.id_vendedor
+       JOIN categoria_producto cp ON cp.id_categoria = p.id_categoria
+      WHERE v.id_vendedor = ? AND u.id_estado_cuenta = 1
+        AND c.visible = 1 AND p.visible = 1
+      ORDER BY c.fecha_creacion, c.id_catalogo, p.fecha_creacion, p.id_producto`,
+    [idVendedor]
+  );
+  res.json({ productos: productos.map((producto) => ({ ...producto, visible: Boolean(producto.visible) })) });
+});
+
 const obtenerMiosPorCatalogo = asyncHandler(async (req, res) => {
   exigirVendedor(req);
   const idCatalogo = idValido(req.params.catalogoId, 'Identificador de catálogo');
@@ -231,6 +259,7 @@ const eliminarProducto = asyncHandler(async (req, res) => {
 
 module.exports = {
   obtenerPorCatalogo,
+  obtenerPorVendedor,
   obtenerMiosPorCatalogo,
   crearProducto,
   actualizarProducto,
